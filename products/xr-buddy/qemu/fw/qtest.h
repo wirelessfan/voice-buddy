@@ -18,6 +18,12 @@
 /* result bits of vb_qtest_run(); a set bit means that check failed */
 #define VB_QTEST_PLAY_FAIL      (1u << 0)
 #define VB_QTEST_RECORD_FAIL    (1u << 1)
+#define VB_QTEST_TIMER_FAIL     (1u << 4)
+#define VB_QTEST_WDG_FAIL       (1u << 5)
+#define VB_QTEST_GPIO_FAIL      (1u << 6)
+#define VB_QTEST_I2C_FAIL       (1u << 7)
+#define VB_QTEST_ADC_FAIL       (1u << 8)
+#define VB_QTEST_RTC_FAIL       (1u << 9)
 
 /* stream format and tone shared by both checks */
 #define VB_QTEST_SAMPLE_RATE    16000u
@@ -55,6 +61,9 @@ unsigned int vb_qtest_tone_hz(const struct vb_qtest_tone_stat *st);
 /* qtest_audio.c: xradio SDK sound card access, 0 on success */
 int vb_qtest_play_tone(void);
 int vb_qtest_capture_tone(struct vb_qtest_tone_stat *st);
+
+/* qtest_periph.c: ROM HAL timer, WDG, GPIO EINT and I2C master checks */
+int vb_qtest_periph_run(void);
 
 int vb_qtest_run(void);
 

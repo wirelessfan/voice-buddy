@@ -5,17 +5,34 @@
 # Usage:
 #   bash run-qtest.sh
 # Environment overrides:
-#   QEMU_EXE, ROM_FILE, FW_AXF, OUT_DIR, RUN_TIMEOUT
+#   QEMU_EXE, ROM_FILE, FW_AXF, OUT_DIR, RUN_TIMEOUT, EXTRA_QEMU_ARGS
 set -u
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-QEMU_EXE="${QEMU_EXE:-/d/bw/qemu-riscv-ext/build-mingw-xr872/qemu-system-arm.exe}"
-ROM_FILE="${ROM_FILE:-$TEMP/vb-rom/xr872_rom.bin}"
+if [ -z "${QEMU_EXE:-}" ]; then
+    if [ -x "$HERE/bin/qemu-system-arm.exe" ]; then
+        QEMU_EXE="$HERE/bin/qemu-system-arm.exe"
+    else
+        QEMU_EXE="/d/bw/qemu-riscv-ext/build-mingw-xr872/qemu-system-arm.exe"
+    fi
+fi
+if [ -z "${ROM_FILE:-}" ]; then
+    if [ -r "$HERE/rom/xr872_rom.bin" ]; then
+        ROM_FILE="$HERE/rom/xr872_rom.bin"
+    else
+        ROM_FILE="${TEMP:-/tmp}/vb-rom/xr872_rom.bin"
+    fi
+fi
 FW_AXF="${FW_AXF:-$HERE/fw/gcc/vb_qemu.axf}"
+if [ ! -r "$FW_AXF" ] && [ -r "$HERE/fw/vb_qemu.axf" ]; then
+    FW_AXF="$HERE/fw/vb_qemu.axf"
+fi
 OUT_DIR="${OUT_DIR:-$HERE/run}"
 RUN_TIMEOUT="${RUN_TIMEOUT:-40}"
 
-export PATH="/d/bw/msys64/mingw64/bin:$PATH"
+if [ -d /d/bw/msys64/mingw64/bin ] && [[ "$QEMU_EXE" != "$HERE/bin/"* ]]; then
+    export PATH="/d/bw/msys64/mingw64/bin:$PATH"
+fi
 
 if [ ! -x "$QEMU_EXE" ]; then echo "QEMU not found: $QEMU_EXE" >&2; exit 2; fi
 if [ ! -r "$ROM_FILE" ]; then echo "ROM image not found: $ROM_FILE" >&2; exit 2; fi
@@ -35,9 +52,10 @@ timeout "$RUN_TIMEOUT" "$QEMU_EXE" \
     -kernel "$FW_AXF" \
     -global xr872-codec.mic-tone=1000 \
     -global "xr872-codec.spk-file=$SPK" \
+    ${EXTRA_QEMU_ARGS:-} \
     > "$LOG" 2>&1
 rc=$?
-tr -d '\r' < "$LOG" | grep -E '\[qtest\]|EXITCODE|underrun' | tail -20
+tr -d '\r' < "$LOG" | grep -E '\[qtest\]|EXITCODE|underrun' | tail -32
 
 if ! grep -q '\[qtest\] passed (result 0x0)' "$LOG"; then
     echo "FAIL: qtest did not pass (qemu rc=$rc)" >&2
