@@ -31,6 +31,8 @@
 | `BK7258QN6868` | 7×7 QFN68 | 8 MB / 8 MB | 38 | 2 | 2 | 最小封装、独立 BLE 收发器；1000+ ¥14.65 |
 
 > **硬件设计警示**：QN6855 不带 I2S，若规划外挂 I2S Codec 必须改选 QN6854 / QN6868 / QFN88；QN6855 的音频链路以 DMIC 或内置 Audio ADC（MICP/MICN）+ 内置 Mono Audio DAC 为主，参考 Datasheet 第 3 章引脚复用表（Table 3-5）逐脚核对。
+>
+> **AEC 选型澄清**：QN6855 仅 **1 路 Audio ADC 已足够做 AEC**——参考信号（ref）从播放侧 PCM 数字旁路取得（混音/音量/EQ 后、DAC 前），不需要第二路 ADC 回采扬声器或功放输出；只有「参考只在模拟域」的场景（模拟 AUX/Line-in 直通、外部前级驱动发声单元、模拟电话线）才需要 QN6868 / QFN88 的 2 路 Audio ADC。为抑制削波非线性，功放与喇叭须留约 6 dB headroom。详见 `products/bk-buddy/AGENTS.md` §4。
 
 ## 3. 在线文档、SDK 与工具链
 

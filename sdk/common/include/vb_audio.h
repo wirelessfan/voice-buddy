@@ -30,7 +30,9 @@ typedef struct vb_audio_ops {
                 void (*on_frame)(void *ctx, const vb_audio_frame_t *frame), void *frame_ctx);
     int (*start)(void *ctx);
     void (*stop)(void *ctx);
-    /* 播放参考信号：AEC 必须拿到与扬声器输出严格对齐的参考通道。 */
+    /* 播放，并把「送入 DAC 的同一份样本」锁存为 AEC 参考（数字旁路 tee）。
+     * pcm 须是混音/音量/EQ/提示音处理后的最终样本；port 必须保证 ref 与 DAC 样本逐点
+     * 一致、同帧对齐、零额外延迟。AEC 不需要第二路 ADC 回采（见 vb_aec.h 参考通道契约）。 */
     int (*play_ref)(void *ctx, const void *pcm, uint16_t samples);
 } vb_audio_ops_t;
 

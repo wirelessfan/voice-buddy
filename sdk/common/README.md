@@ -52,6 +52,7 @@
 - 每个回调注明允许上下文（任务 / ISR）；ISR 只投递消息，不做阻塞或分配。
 - 不支持的模块传 `NULL`，`sdk/` 返回明确错误码并优雅降级，不得崩溃。
 - 注册发生在初始化早期，注册后不可替换 ops；重复注册返回明确错误。
+- **AEC 参考是数字旁路，不是第二路 ADC**：`ref` 必须与 `mic` 同源时钟、同帧对齐，取自混音/音量/EQ 之后、送 DAC 的最终 PCM；仅当参考只存在于模拟域（模拟 AUX 直通、外部前级驱动发声单元、模拟电话线）时才接第二路 ADC。契约见 `include/vb_aec.h` 注释与 `products/bk-buddy/AGENTS.md` §4。
 - 所有改动须能经 `make -C sdk/common test` 在 host 侧编译回归。
 
 详细风格要求见根 `AGENTS.md`、`sdk/AGENTS.md` 与 `products/skills/voice-buddy-c-style/SKILL.md`。
