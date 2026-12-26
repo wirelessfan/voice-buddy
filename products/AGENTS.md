@@ -6,7 +6,7 @@
 
 | 目录 | 平台 | 角色 |
 |---|---|---|
-| `xr-buddy/` | XR872 / XR872AT（xradio-skylark-sdk） | **首选打通平台**：先完成 OSAL、WiFi/lwIP、voice/AEC 与云端对话的最小闭环 |
+| `xr-buddy/` | XR872 / XR872AT（xradio-skylark-sdk） | **首选打通平台**：先完成 OSAL、WiFi/lwIP、voice/AEC 与云端对话的最小闭环；硬件分 **DBG 调试版 / PROD 量产版** 两版，见 `xr-buddy/AGENTS.md` |
 | `esp-buddy/` | ESP 系列 | 性价比备选，复用 `sdk/` 接口 |
 | `bk-buddy/` | BK 系列 | 性价比备选，复用 `sdk/` 接口 |
 | `linux-buddy/` | Linux | 开发/仿真/网关侧验证平台，便于 CI 回归 |
