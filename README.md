@@ -19,7 +19,7 @@
 - **硬件**：初期以 XR872/XR872AT 打通关键技术，芯片选型开放，后期可切换性价比更高的平台；入口见 `hw_design/workflow/README.md`。
 - **软件**：精简 C（不用 C++ 框架），轻量 OOP + `register`/`callback` 解耦，公共部分下沉 `sdk/`，后续支持 JerryScript 扩展，必备 OTA 与低功耗。
 - **端云**：自有 VPS 网关对接阿里云百炼 Token Plan，未来可扩展豆包、WorkBuddy 等模型；对话长期记忆与隐私保护由网关统一管理。
-- **安装包**：嘉立创 EDA 专业版客户端安装包体积较大（> GitHub 100 MB 限制），未入库，下载与激活见 `hw_design/workflow/下载说明.md`。
+- **安装包与官方资料**：嘉立创 EDA 专业版客户端安装包（232 MB）与 XR872 官方大二进制资料（182 MB）均未入库；下载与激活见 `hw_design/workflow/下载说明.md`，XR872 资料从官方渠道补齐见 `hw_design/workflow/XR872资料补齐说明.md`。
 
 ## 快速开始
 
