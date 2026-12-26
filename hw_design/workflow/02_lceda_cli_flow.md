@@ -12,7 +12,11 @@
 bash hw_design/skills/easyeda-cli-skill/scripts/detect-easyeda-cli.sh --text --doctor
 ```
 
-返回 `ok: true` 后再看 `distribution`：`lceda-pro`（大陆版）或 `easyeda-pro`（国际版），API 与工程格式相同，命令名按检测结果替换。确认 `doctor` 中 `connected: true`。也可直接作为 MCP 服务接入：
+返回 `ok: true` 后再看 `distribution`：`lceda-pro`（大陆版）或 `easyeda-pro`（国际版），API 与工程格式相同，命令名按检测结果替换。确认 `doctor` 中 `connected: true`。
+
+> **本机（2026-12-26）实测补充**：客户端为 `4.1.140.8cc86230`，装在 `D:\Program Files\lceda-pro\`，而探测器默认只扫 `%ProgramFiles%`（C 盘），已通过 `C:\Users\a\bin\lceda-pro` shim 加入 PATH 后探测通过、`doctor` 显示 `connected: true`；客户端数据根为 `E:\UserData\a\Personal\LCEDA-Pro\`（`HALF_OFFLINE`）。完整环境快照与交接边界见 `09_preflight_handoff.md`。
+
+也可直接作为 MCP 服务接入：
 
 ```bash
 lceda-pro --mcp stdio

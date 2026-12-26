@@ -1,0 +1,19 @@
+name: sdk/common C regression
+
+on:
+  push:
+    paths:
+      - "sdk/common/**"
+      - ".github/workflows/sdk-common.yml"
+  pull_request:
+    paths:
+      - "sdk/common/**"
+      - ".github/workflows/sdk-common.yml"
+
+jobs:
+  host-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and run sdk/common host test
+        run: make -C sdk/common test

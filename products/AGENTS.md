@@ -8,7 +8,7 @@
 |---|---|---|
 | `xr-buddy/` | XR872 / XR872AT（xradio-skylark-sdk） | **首选打通平台**：先完成 OSAL、WiFi/lwIP、voice/AEC 与云端对话的最小闭环；硬件分 **DBG 调试版 / PROD 量产版** 两版，见 `xr-buddy/AGENTS.md` |
 | `esp-buddy/` | **ESP32-S3**（ESP-IDF + ESP-SR V3.0） | **P0-3**：部署总得分 6.85（对数 7.40）；生态与端侧语音算法参照，1–4 麦 AFE/AECNET1/WakeNet10、7 µA deep sleep；复用 `sdk/` 接口 |
-| `bk-buddy/` | **BK7258**（Armino AIDK / `bk_solution_ai`）；小封装备选 BK7236 | **P0-2 全双工首发**：部署总得分 6.90（对数口径 **7.73**，全双工第一）；Wi-Fi 6 TWT + 16 µA deep sleep + 音频 Codec/DMIC + 16 MB PSRAM SiP，端侧 AEC/NS/KWS + 火山 RTC |
+| `bk-buddy/` | **BK7258**（Armino AIDK / `bk_solution_ai`）；小封装备选 BK7236 | **P0-2 全双工首发**：部署总得分 6.90（对数口径 **7.73**，全双工第一）；Wi-Fi 6 TWT + 16 µA deep sleep + 音频 Codec/DMIC + 16 MB PSRAM SiP，端侧 AEC/NS/KWS + 火山 RTC；平台契约与 `sdk/common` 映射见 `bk-buddy/AGENTS.md` |
 | `ab-buddy/` | 中科蓝讯 **AB6003G** | **P0-1 成本与低功耗验证**：部署总得分 **7.92**（两种口径均第一，¥1.3–1.5）；玩具级语音、端侧 AEC/打断与深睡电流未证实，立项前须先做真板样机验证 |
 | `rtl-buddy/` | RTL8726E / RTL8730E（Ameba AIVoice） | **P1（待询价）**：HiFi 5 DSP 2–3 麦 AEC/BF/自定义唤醒、双频 Wi-Fi 6 |
 | `ws-buddy/` | 海思 WS63 + 国芯微 GX8006（双芯） | **P2 观察**：国产化 Wi-Fi 6 + 星闪 + 离线语音，需评估双芯工具链成本 |

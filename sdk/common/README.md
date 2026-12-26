@@ -1,0 +1,57 @@
+# sdk/common — 双平台公共框架（XR872 × BK7258 共性调研）
+
+> 本目录是 voice-buddy 的**设备无关公共框架**：纯 C99、轻量 OOP（实例 + 函数表）、`register + callback` 解耦。不 include 任何芯片 SDK 头文件、不出现 `#ifdef CONFIG_XR872` / `CONFIG_BK7258`、不定义板级引脚。平台实现一律在 `products/<platform>-buddy/port/`。
+
+## 1. 两个平台的共性调研（2026-12-26 实证）
+
+依据：XR872 官方软件文档（`hw_design/XR872_offical/Software软件类文档/`）与 `xradio-skylark-sdk`（FreeRTOS + lwIP + mbedTLS + OTA/PM/Audio 指南）；BK7258 本地 `bk_avdk_smp release/v3.1.1.8` 源码与 Datasheet V2.2（`hw_design/platform_docs/bk7258/README.md`）。
+
+| 能力域 | XR872 | BK7258 | 公共边界决策 |
+|---|---|---|---|
+| **OSAL / RTOS** | FreeRTOS | FreeRTOS SMP（AP/CP 双核 AMP） | **统一 `vb_osal`**：任务/互斥/信号量/队列/软件定时器/tick/sleep/堆统计。核绑定、SMP 差异留在 `port/osal.c` |
+| **WiFi** | WLAN 配网/扫描/连接 | `bk_wifi_*`、STA/SoftAP/scan/TWT | **统一 `vb_wifi`**：扫描、连接、断开、状态事件；配网方式与 TWT 等平台特性通过能力位与扩展命令透传 |
+| **网络栈 / 传输** | lwIP + mbedTLS（HTTP/MQTT/SNTP） | lwIP + mbedTLS | **完全共通**：TCP/UDP/DNS 抽象 `vb_net`；HTTP/MQTT/WebSocket/TLS 与 VPS 网关协议可下沉到公共服务层 |
+| **音频采集/播放** | Codec / DMIC + 1&2MIC AEC 参考设计 | DMIC / Audio ADC / Mono Audio DAC / I2S（按型号）、SBC/EQ | **统一 `vb_audio` 帧 I/O**：采样率/声道/位宽/帧长/单调时间戳；QN6855 无 I2S，路径差异由 `port/audio.c` 吸收 |
+| **AEC / 语音前端** | 端侧 AEC 参考设计与打断唤醒 | `aec.h` / `aec_v3.h` + `libaec.a`、`libaud_ns.a`、`libaud_vad.a`、`libagc.a`（**预编译库**） | **统一 `vb_aec` 控制与事件**：开关、参考通道、VAD/KWS/打断事件；算法实现不进入 `sdk/`，不假设可修改内核 |
+| **OTA** | `XRADIO_OTA_Developer_Guide` 分区升级 | `ota.h`：A/B 分区、`temp_partition_callback`、`confirm_update_partition`、`accept_image` | **统一状态机**：下载 → 校验 → 写入 → 切换 → 确认/回滚；平台回调桥接到公共事件，掉电不能变砖 |
+| **低功耗** | `XRADIO_PM_User_Guide` | `pm.h`：43 µA sleep / 16 µA deep sleep / 2.5 µA shutdown、唤醒源、电源域投票 | **统一 `vb_pm`**：运行/待机/深睡/关机状态机 + 唤醒源位图 + 睡眠前外设挂起钩子 |
+| **日志 / 错误码** | 平台串口输出、私有 errno | `BK_LOG`、`bk_err_t` | **统一 `vb_log` + 负值分段错误码**：经 OSAL sink 输出，平台原始错误码在 `port/` 内转换，不穿透上层 |
+| **云端 / 记忆** | 经 `sdk/cloud` 访问 VPS 网关 | 同左 | **平台无关**：会话、长期记忆、多模型后端（百炼/豆包/WorkBuddy）全部在 `sdk/` 与网关侧实现 |
+
+**结论**：OSAL、网络栈、云端协议三处共性最高，是最先应固化在 `sdk/common` 的部分；Wi-Fi/Audio/AEC/OTA/PM 采取「公共状态机与事件契约 + 平台 ops 注入」，把芯片差异严格限制在 `port/`。
+
+## 2. 目录与文件职责
+
+| 文件 | 职责 |
+|---|---|
+| `include/vb_types.h` | 统一错误码分段、事件类型、缓冲/音频帧描述、能力位 |
+| `include/vb_log.h` | `VB_LOG` 宏与日志 sink 注册（经 OSAL 输出） |
+| `include/vb_osal.h` | 任务、互斥、信号量、队列、定时器、tick/sleep、内存统计 ops |
+| `include/vb_wifi.h` | WiFi 扫描/连接/断开/状态回调 ops |
+| `include/vb_net.h` | TCP/UDP/DNS 基础网络 ops |
+| `include/vb_audio.h` | 音频帧采集/播放与帧回调 ops |
+| `include/vb_aec.h` | AEC 开关、参数控制与 VAD/KWS/打断事件 ops |
+| `include/vb_pm.h` | 低功耗状态机与唤醒源 ops |
+| `include/vb_ota.h` | OTA 写入/切换/确认/回滚 ops |
+| `include/vb_cloud.h` | VPS 网关消息与会话契约（平台无关服务层接口） |
+| `include/vb_platform.h` | `vb_platform_ops_t` 聚合注册、能力查询与统一初始化入口 |
+| `src/vb_platform.c` | 注册表实现（单实例、重复注册拒绝、未支持模块优雅降级） |
+| `src/vb_log.c` | 轻量日志分发（通过注入 sink，不直接写串口） |
+| `tests/test_common.c` | host 侧最小回归：mock 平台注册、能力查询、日志回调 |
+
+## 3. 平台接入步骤（xr-buddy / bk-buddy / esp-buddy / linux-buddy）
+
+1. 在 `products/<platform>-buddy/port/` 实现各模块 `*_ops_t` 与自己的 `ctx`；把平台错误码转换为 `VB_ERR_*`。
+2. 实现 `vb_platform_register(&g_platform_ops, platform_ctx)` 所需的一次性聚合注册（建议放在 `port/platform.c`）。
+3. 在 `config/` 中维护与 `hw_design/` 定稿引脚表一致的引脚/外设映射。
+4. 编译 `sdk/common` + `port/` + `app/`，先跑 `tests/test_common.c` 等价的 host 自检，再做实机最小链路：**OSAL 调度 → Wi-Fi 连接 → 音频 loopback/AEC → 云端 ping → OTA 确认/回滚 → 深睡唤醒恢复**。
+
+## 4. 刚性约束
+
+- 实例由调用方分配，`sdk/` 不隐式 `malloc` 全局对象；高频音频/网络路径禁止动态分配。
+- 每个回调注明允许上下文（任务 / ISR）；ISR 只投递消息，不做阻塞或分配。
+- 不支持的模块传 `NULL`，`sdk/` 返回明确错误码并优雅降级，不得崩溃。
+- 注册发生在初始化早期，注册后不可替换 ops；重复注册返回明确错误。
+- 所有改动须能经 `make -C sdk/common test` 在 host 侧编译回归。
+
+详细风格要求见根 `AGENTS.md`、`sdk/AGENTS.md` 与 `products/skills/voice-buddy-c-style/SKILL.md`。

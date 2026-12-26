@@ -10,6 +10,7 @@ products/<platform>-buddy/  ──依赖──>  sdk/  <──依赖──  prod
 
 - `sdk/` **不得** include 任何芯片 SDK 头文件、WiFi 驱动头文件或板级引脚宏。
 - `products/` 通过 `register` 把平台能力注入 `sdk/`，`sdk/` 通过 `callback` 把事件通知给上层；禁止反向直接调用平台函数。
+- **公共框架落点**：`sdk/common/` 已实现设备无关的 `vb_platform_register()` 与 osal / wifi / net / audio / aec / pm / ota / cloud / log 契约头文件，XR872 × BK7258 共性调研见 `sdk/common/README.md`；新平台只需在 `products/<platform>-buddy/port/` 实现 ops 并注册，不改公共头。
 - 建议的模块划分（按实际进度逐步建立，不要一次性铺空目录）：
 
 | 模块 | 职责 |
