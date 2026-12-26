@@ -149,15 +149,45 @@ typedef struct vb_host_ota {
     uint32_t reboots; /* vb_host_ota_simulate_reboot 次数（SM 绝不应触发） */
 } vb_host_ota_t;
 
+typedef enum vb_host_pm_profile {
+    VB_HOST_PM_PROFILE_XR = 0, /* 模拟 XR872：三层均可；浅睡 GPIO|RTC，待机 GPIO|RTC|WIFI，深睡 GPIO|RTC */
+    VB_HOST_PM_PROFILE_BK = 1, /* 模拟 BK7258：浅睡 GPIO|RTC，待机 GPIO|RTC|WIFI|BT|USB|TOUCH，
+                                  深睡 GPIO|RTC|USB|TOUCH（深睡不配 WIFI/BT） */
+    VB_HOST_PM_PROFILE_LIGHT_ONLY = 2 /* 裁剪能力：仅 LIGHT_SLEEP 可用（GPIO|RTC），用于能力不支持负例 */
+} vb_host_pm_profile_t;
+
+typedef struct vb_host_pm {
+    vb_host_pm_profile_t profile;
+    uint32_t boot_wake; /* get_info().boot_wake：本次启动深睡唤醒源（0=非深睡启动） */
+
+    /* 可注入返回值，零初始化即 VB_OK */
+    int get_info_rc;
+    int enter_rc; /* 非 VB_OK：enter 记录本次调用后返回该错误码，out_wake=0 */
+
+    /* enter 行为脚本：默认 LIGHT/STANDBY 原地返回 out_wake=wake_mask；
+     * DEEP 返回 VB_OK 且 out_wake=0（已接受进入、等待复位）。
+     * out_wake_override_en=true 时原地返回 out_wake_override（可含未定义位/0 以测归一与防御）。 */
+    bool out_wake_override_en;
+    uint32_t out_wake_override;
+
+    /* 调用记录（策略由 vb_pm_sm 判定，mock 不校验） */
+    uint32_t get_info_calls;
+    uint32_t enter_calls;
+    int last_mode;
+    uint32_t last_wake_mask;
+    uint32_t last_timeout_ms;
+} vb_host_pm_t;
+
 typedef struct vb_host_ctx {
     vb_host_osal_t osal;
     vb_host_audio_t audio;
     vb_host_aec_t aec;
     vb_host_wifi_t wifi;
     vb_host_ota_t ota;
+    vb_host_pm_t pm;
 } vb_host_ctx_t;
 
-/* 聚合 ops 与注册（mock 覆盖 osal/audio/aec；wifi/net/pm/ota/cloud 在 M1 为 NULL） */
+/* 聚合 ops 与注册（mock 覆盖 osal/audio/aec/wifi/ota/pm；net/cloud 在 M1 为 NULL） */
 const vb_platform_ops_t *vb_host_platform_ops(void);
 void vb_host_ctx_init(vb_host_ctx_t *h);
 int vb_host_register(vb_host_ctx_t *h);
@@ -182,11 +212,17 @@ extern const vb_audio_ops_t vb_host_audio_ops;
 extern const vb_aec_ops_t vb_host_aec_ops;
 extern const vb_wifi_ops_t vb_host_wifi_ops;
 extern const vb_ota_ops_t vb_host_ota_ops;
+extern const vb_pm_ops_t vb_host_pm_ops;
 
 /* ota mock：重置为指定模式（槽 0 = 1.0.0/4096B 运行中，槽 1 空） */
 void vb_host_ota_reset(vb_host_ctx_t *h, vb_host_ota_mode_t mode);
 /* 模拟掉电重启：清易失升级会话与一次性注入计数；引导元数据保留，活跃槽切到 boot_slot */
 void vb_host_ota_simulate_reboot(vb_host_ctx_t *h);
+
+/* pm mock：重置为指定能力 profile（清注入/计数/boot_wake，零初始化即全部就绪） */
+void vb_host_pm_reset(vb_host_ctx_t *h, vb_host_pm_profile_t profile);
+/* 模拟深睡冷启动：设置下次 get_info 返回的 boot_wake（调用计数不重置，便于跨阶段断言） */
+void vb_host_pm_simulate_cold_boot(vb_host_ctx_t *h, uint32_t wake);
 
 /* wifi mock：模拟驱动异步上报事件（由测试显式调用，驱动侧不会自动发） */
 void vb_host_wifi_emit(vb_host_ctx_t *h, vb_event_t ev, const vb_wifi_event_info_t *info);

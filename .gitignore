@@ -42,6 +42,7 @@ products/host-buddy/build/
 products/host-buddy/tests/test_m1
 products/host-buddy/tests/test_wifi_sm
 products/host-buddy/tests/test_ota_sm
+products/host-buddy/tests/test_pm_sm
 
 # 崩溃转储
 *.stackdump
