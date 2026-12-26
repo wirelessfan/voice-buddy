@@ -1,4 +1,4 @@
-# xr-buddy QEMU 平台（XR872 最小系统 + 音频 + 常用外设模型）
+# xr-buddy QEMU 平台（XR872 最小系统 + 音频 + 常用外设 + 虚拟 WiFi 网卡模型）
 
 在 QEMU `xr872` 机器上用**真实 XRadio Skylark SDK（`__CONFIG_ROM=y`，直接执行片上 ROM HAL 代码）**运行固件，供无硬件并行驱动开发与回归使用；**不能替代真板音频/AEC/RF/功耗验证**（见 `products/xr-buddy/AGENTS.md`）。
 
@@ -23,6 +23,7 @@ SDK 中 `HAL_GPIO_*` / `HAL_TIMER_*` / `HAL_WDG_*` / `HAL_I2C_*` / `HAL_ADC_*` /
 | **PWM** | `0x40042800` | 17 | 4 组 8 通道，周期/脉冲/捕获模式、分频与 PPR、输出周期 IRQ（PISR/PIER W1C）、`PLUSE_START` 自清、捕获锁存 CFLR/CRLR 与边沿状态；属性 `hosc-hz` / `apb-hz` |
 | **I2S / DAUDIO** | `0x40042C00` | 16 | 平台 I2S 驱动（`hal_i2s.c` + `snd_pcm`，`SND_CARD_3`）与 GDMA 握手；I2S/PCM 格式、`CTL.LOOP_EN` 回环、TX/RX FIFO 按采样时钟节拍驱动 DMA；属性 `pll-hz` / `sample-rate` |
 | **SD/MMC 主机（SDC0）** | `0x40002000` | 2 | 按 ROM SDXC 驱动寄存器契约建模：命令/响应（R1/R2/R3/R6/R7）、AHB FIFO 与 IDMA 描述符传输、块读写与多块 auto CMD12、SD 卡检测/时钟校准；QEMU `-drive if=sd,file=...,format=raw` 挂载 SD 卡镜像 |
+| **虚拟 WiFi 控制器（WIFIC）** | `0x4000D000` | 29 | `xr872-wific`：RX/TX 描述符环（各 32 槽，16 字节描述符）、IRQ_STATUS W1C / IRQ_ENABLE、MAC、LINK/CONNECTED 状态、SCAN/CONNECT/DISCONNECT 命令（恒成功）；后端接 QEMU NetClientState（`-netdev user` / `-nic` / `-device xr872-wific,netdev=...`），在固件侧通过 `fw/wific.c` 作为 lwIP `wl` netif 跑通 DHCP/ARP/IP/TCP/HTTP |
 | PRCM / CCM / SYSCTL / Cache / eFuse | `0x40040000` / `0x40040400` 等 | — | 寄存器读回或状态位模拟（regbank） |
 
 未建模外设落在 `xr872.unimplemented` 区域（可用 `-d unimp` 观察访问）。
@@ -45,20 +46,26 @@ SDK 中 `HAL_GPIO_*` / `HAL_TIMER_*` / `HAL_WDG_*` / `HAL_I2C_*` / `HAL_ADC_*` /
    - `PWM`：1 kHz 周期输出 IRQ 计数、脉冲模式 `PLUSE_START` 自清、捕获周期/高低电平
    - `I2S`：`SND_CARD_3`（I2S null codec）经 `audio_maneger_ioctl` 配置 + `snd_pcm_write/read` 回环（16 kHz、2ch、S32_LE、DMA 半/全满回调），校验 128 字节旋转一致
    - `SD/MMC`：`HAL_SDC_Create/Init` + `mmc_card_create/rescan` 识别 `run/sd.img`（2 MiB），单块与 8 块写入/回读校验（IDMA + auto CMD12）
+5. **虚拟网卡联网自检**（`fw/qtest_net.c` + `fw/wific.c`）：
+   - 初始化 `xr872-wific` 驱动，配置 RX/TX 环与 IRQ 29，挂 lwIP `wl` netif，DHCP 获取 `10.0.2.15`（失败时回退静态 `10.0.2.15/24`）
+   - 执行 `SCAN` / `CONNECT` 控制面命令并校验 `CONNECTED`
+   - 通过 lwIP socket 连接 `10.0.2.2:18080`（QEMU user 网络映射到主机 `127.0.0.1:18080` 的 `mock_ai.py`），发送 `POST /v1/chat` 并校验 HTTP `200 OK` 与响应中的 `pong`，同时确认 WIFIC 中断已触发
 
-失败位掩码（`qtest.h`）：`PLAY=0x1, RECORD=0x2, TONE=0x4(保留), TIMER=0x10, WDG=0x20, GPIO=0x40, I2C=0x80, ADC=0x100, RTC=0x200, SPI=0x400, PWM=0x800, I2S=0x1000, SD=0x4000`。
+失败位掩码（`qtest.h`）：`PLAY=0x1, RECORD=0x2, TONE=0x4(保留), TIMER=0x10, WDG=0x20, GPIO=0x40, I2C=0x80, ADC=0x100, RTC=0x200, SPI=0x400, PWM=0x800, I2S=0x1000, SD=0x4000, NET=0x8000`。
 全部通过打印 `[qtest] passed (result 0x0)` 并以 `EXITCODE=0` 退出（失败时 semihosting 退出码为结果掩码，如 I2C 失败 `EXITCODE=128`）。
 
 ## 运行
 
 ### 本仓库开发环境
 
-前置：MinGW 构建的 QEMU（`D:\bw\qemu-riscv-ext\build-mingw-xr872\qemu-system-arm.exe`）、ROM 镜像（默认 `$TEMP/vb-rom/xr872_rom.bin`）、MSYS2 `mingw64/bin` 在 PATH（`run-qtest.sh` 会自动加入）。
+前置：MinGW 构建的 QEMU（`D:\bw\qemu-riscv-ext\build-mingw-xr872\qemu-system-arm.exe`）、ROM 镜像（默认 `$TEMP/vb-rom/xr872_rom.bin`）、MSYS2 `mingw64/bin` 在 PATH（`run-qtest.sh` 会自动加入）；QEMU 构建目录下需有 `libslirp-0.dll`（以及 MinGW 依赖 DLL）。`run-qtest.sh/.bat` 会自动启动 `mock_ai.py` 模拟 AI 网关并给 QEMU 传入 `-netdev user,id=net0`。
 
 ```bash
 bash products/xr-buddy/qemu/run-qtest.sh
 # 可选指令驱动时钟模式（确定性时序）：
 EXTRA_QEMU_ARGS="-icount shift=1,align=off,sleep=off" RUN_TIMEOUT=60 bash products/xr-buddy/qemu/run-qtest.sh
+# 或显式用 -device 创建网卡（与自动创建二选一）：
+EXTRA_QEMU_ARGS="-device xr872-wific,netdev=net0" bash products/xr-buddy/qemu/run-qtest.sh
 ```
 
 Windows 无 bash 时可直接运行 `run-qtest.bat`。
@@ -94,6 +101,13 @@ bin\qemu-system-arm.exe -M xr872 -nographic -semihosting -audiodev none,id=a ^
   - 注入 NACK（验证驱动异常分支不会死等）：`-global xr872-i2c.ack-all=false -global xr872-i2c.slave-addr=0x51`，预期 `i2c0 Transmit_Mem len=0`、`result 0x80`、`EXITCODE=128`（已实测）
 - GPADC 模拟输入：`-global xr872-adc.ch0=0x321`，或运行时通过 QMP `qom-set`（或 HMP `qom-set /machine/soc/adc ch0 0x321`）修改路径 `/machine/soc/adc` 的 `ch0`..`ch8` 属性（支持 realize 后动态写入）
 - GPIO 外部电平注入：QOM 属性 `input`（32 位引脚电平）与 `input-mask`（置位掩码），用于按键/传感器中断测试
+- 虚拟网卡联网方式（`xr872-wific` 在 `xr872` 机器中默认自动创建）：
+  - `-netdev user,id=net0`：自动把未使用的 user 网络后端挂到 `xr872-wific`（guest 侧为 `10.0.2.15/24`，网关/主机 `10.0.2.2`）
+  - `-nic user,model=xr872-wific`：标准 QEMU NIC 写法
+  - `-netdev user,id=net0 -device xr872-wific,netdev=net0`：显式创建（此时 SoC 不再重复创建）
+  - 监控命令 `info network` 可见 `xr872-wific.0 ... model=xr872-wific` 与 `net0 ... type=user`
+  - 属性：`-global xr872-wific.link-up=false` 可模拟链路断开（固件侧 `STATUS.LINK_UP` 清零并触发 `LINK_CHANGE`）；`mock_ai.py` 可独立运行（`python mock_ai.py 18080`）替换为真实 VPS/HTTP 网关
+  - 注意：QEMU 用户态网络需要 `libslirp-0.dll`；便携包已随 `bin/` 附带
 
 ## 关键实现经验（改模型前必读）
 
@@ -112,7 +126,8 @@ bin\qemu-system-arm.exe -M xr872 -nographic -semihosting -audiodev none,id=a ^
 | ~~P2~~ 已完成 | **SD/MMC**（SDC0 `0x40002000` IRQ 2） | ROM `sdmmc` / `hal_sdhost.c` | 已建模：命令/响应、AHB FIFO、IDMA 描述符、多块 + auto CMD12，复用 QEMU `sd` 卡（`xr872_sdhost.c`） |
 | 不适用 | **DMIC**（`0x40042400` IRQ 21） | 仅 XR871（`__CONFIG_CHIP_ARCH_VER == 1`） | 核对 SDK `chip.h`/`hal_dmic.c` 后确认 XR872 无 DMIC（无 `DMIC_BASE`、无 IRQ 21，`hal_dmic.c` 仅 ARCH_VER 1 编译）；XR872 数字麦走 I2S 或内置 Codec ADC，故不为 XR872 建模 |
 | P3 | **WDT 复位重启链、PM 睡眠唤醒、PRCM 时钟门控精确语义** | ROM | 中：目前复位走 QEMU `qemu_system_reset_request`（会回到 `0x00201000`），深度睡眠/唤醒源协同需结合 PM 驱动专项验证 |
-| 长期限制 | **WIFIC / WiFi 射频、AEC 真实声学效果、模拟 Codec 前端** | 闭源库 + 硬件 | QEMU 不模拟 2.4 GHz RF/基带；网络协议栈可用 tap/slirp 或虚拟网卡扩展但无法验证射频指标；真板验证不可替代 |
+| ~~P2~~ 已完成 | **WIFIC 虚拟 WiFi 控制器**（`0x4000D000`，IRQ 29） | SDK 闭源 wlan/RF 库 | 已建模为 `xr872-wific`（`xr872_wific.c`）：描述符环 + IRQ + MAC/link/scan/connect 控制面，后端接 QEMU NetClientState（user/tap/socket）；固件侧 `fw/wific.c` 作为 lwIP `wl` netif，已跑通 DHCP + TCP/HTTP 请求。**RF/802.11 基带与真实吞吐/射频指标仍不模拟**，真板验证不可替代 |
+| 长期限制 | **AEC 真实声学效果、模拟 Codec 前端** | 硬件 | QEMU 仅验证驱动与 DMA 通路，声学效果与指标需真板验证 |
 
 ## 待样机验证
 

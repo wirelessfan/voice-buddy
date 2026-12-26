@@ -107,6 +107,9 @@ int vb_qtest_run(void)
     result |= vb_qtest_check_capture();
     result |= (unsigned int)vb_qtest_periph_run();
     result |= (unsigned int)vb_qtest_periph2_run();
+    if (vb_qtest_net_run() != 0) {
+        result |= VB_QTEST_NET_FAIL;
+    }
 
     printf("[qtest] %s (result 0x%x)\n", result ? "FAILED" : "passed", result);
     return (int)result;

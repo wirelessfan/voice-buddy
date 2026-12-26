@@ -28,6 +28,7 @@
 #define VB_QTEST_PWM_FAIL       (1u << 11)
 #define VB_QTEST_I2S_FAIL       (1u << 12)
 #define VB_QTEST_SD_FAIL        (1u << 14)
+#define VB_QTEST_NET_FAIL       (1u << 15)
 
 /* stream format and tone shared by both checks */
 #define VB_QTEST_SAMPLE_RATE    16000u
@@ -71,6 +72,9 @@ int vb_qtest_periph_run(void);
 
 /* qtest_periph2.c: SPI, PWM, I2S and SD/MMC checks */
 int vb_qtest_periph2_run(void);
+
+/* qtest_net.c: virtio-net + lwIP HTTP round trip, 0 on success */
+int vb_qtest_net_run(void);
 
 int vb_qtest_run(void);
 

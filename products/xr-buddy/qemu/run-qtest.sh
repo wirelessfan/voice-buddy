@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Run the xr-buddy QEMU self-test: audio playback/capture, TIMER/WDG/GPIO/
-# I2C/ADC/RTC, SPI/PWM/I2S and SD block read/write, then verify the raw DAC
-# output contains the 1 kHz test tone. A 2 MiB raw SD image is created under
-# $OUT_DIR on first run and passed with -drive if=sd.
+# I2C/ADC/RTC, SPI/PWM/I2S, SD block read/write and virtual WIFIC networking
+# (DHCP + TCP/HTTP POST to the host mock AI service on 127.0.0.1:18080 via
+# QEMU user-mode networking), then verify the raw DAC output contains the
+# 1 kHz test tone. A 2 MiB raw SD image is created under $OUT_DIR on first
+# run and passed with -drive if=sd.
 #
 # Usage:
 #   bash run-qtest.sh
@@ -49,6 +51,27 @@ if [ ! -f "$SD_IMG" ]; then
     dd if=/dev/zero of="$SD_IMG" bs=1024 count=2048 2>/dev/null || exit 2
 fi
 
+# Start the mock AI HTTP gateway (guest reaches it as 10.0.2.2:18080).
+PYTHON="${PYTHON:-python}"
+MOCK_PID=""
+cleanup() {
+    if [ -n "$MOCK_PID" ]; then
+        kill "$MOCK_PID" 2>/dev/null
+        wait "$MOCK_PID" 2>/dev/null
+    fi
+}
+trap cleanup EXIT
+if command -v "$PYTHON" >/dev/null 2>&1 && [ -r "$HERE/mock_ai.py" ]; then
+    "$PYTHON" "$HERE/mock_ai.py" 18080 > "$OUT_DIR/mock_ai.log" 2>&1 &
+    MOCK_PID=$!
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        "$PYTHON" -c "import socket,sys; s=socket.socket(); s.settimeout(0.2); sys.exit(0 if s.connect_ex(('127.0.0.1',18080))==0 else 1)" && break
+        sleep 0.1
+    done
+else
+    echo "WARN: python or mock_ai.py not found; network test will fail" >&2
+fi
+
 # Optionally add -icount shift=1,align=off,sleep=off for fully deterministic
 # instruction-driven timing; wall-clock mode is faster and passes reliably.
 timeout "$RUN_TIMEOUT" "$QEMU_EXE" \
@@ -59,6 +82,7 @@ timeout "$RUN_TIMEOUT" "$QEMU_EXE" \
     -drive "if=sd,file=$SD_IMG,format=raw" \
     -global xr872-codec.mic-tone=1000 \
     -global "xr872-codec.spk-file=$SPK" \
+    -netdev user,id=net0 \
     ${EXTRA_QEMU_ARGS:-} \
     > "$LOG" 2>&1
 rc=$?
