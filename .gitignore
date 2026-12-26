@@ -1,0 +1,30 @@
+# 嘉立创 EDA 专业版桌面客户端安装包（232 MB，超过 GitHub 100 MB 单文件限制），不入库
+hw_design/installer/
+
+# XR872 官方参考资料包中的大二进制文件（DSN/BRD/PDF/ZIP/表格/图片，共约 182 MB），不入库。
+# 保留目录中的文本资料与 workflow/06_xr872_reference_index.md 清单；二进制资料需另行从官方渠道获取。
+hw_design/XR872_offical/**/*.dsn
+hw_design/XR872_offical/**/*.DSN
+hw_design/XR872_offical/**/*.brd
+hw_design/XR872_offical/**/*.BRD
+hw_design/XR872_offical/**/*.pcb
+hw_design/XR872_offical/**/*.PCB
+hw_design/XR872_offical/**/*.pdf
+hw_design/XR872_offical/**/*.PDF
+hw_design/XR872_offical/**/*.zip
+hw_design/XR872_offical/**/*.ZIP
+hw_design/XR872_offical/**/*.rar
+hw_design/XR872_offical/**/*.xls
+hw_design/XR872_offical/**/*.xlsx
+hw_design/XR872_offical/**/*.png
+hw_design/XR872_offical/**/*.jpg
+hw_design/XR872_offical/**/*.gif
+hw_design/XR872_offical/**/*.enet
+hw_design/XR872_offical/**/*.esch2
+hw_design/XR872_offical/**/*.dxf
+
+# 临时与系统文件
+Thumbs.db
+desktop.ini
+.DS_Store
+*.tmp

@@ -1,0 +1,18 @@
+# 依赖
+node_modules/
+
+# 运行时输出（skill 存档目录）
+format/
+
+# 系统文件
+.DS_Store
+Thumbs.db
+*.log
+
+# 临时文件
+tmp/
+
+# 文档站点：脚本与静态源文件受版本控制，只忽略依赖与生成物
+site/node_modules/
+site/docs/
+site/dist/
