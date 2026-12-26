@@ -7,16 +7,17 @@
 | 目录 | 平台 | 角色 |
 |---|---|---|
 | `xr-buddy/` | XR872 / XR872AT（xradio-skylark-sdk） | **首选打通平台**：先完成 OSAL、WiFi/lwIP、voice/AEC 与云端对话的最小闭环；硬件分 **DBG 调试版 / PROD 量产版** 两版，见 `xr-buddy/AGENTS.md` |
-| `esp-buddy/` | **ESP32-S3**（ESP-IDF + ESP-SR V3.0） | **P0**：生态与端侧语音算法参照，1–4 麦 AFE/AECNET1/WakeNet10 现成；复用 `sdk/` 接口 |
-| `bk-buddy/` | **BK7258**（Armino AIDK / `bk_solution_ai`）；小封装备选 BK7236 | **P0**：Wi-Fi 6 + 音频 Codec/DMIC + 16 MB PSRAM SiP，端侧 AEC/NS/KWS + 火山 RTC，1k 量性价比最优 |
+| `esp-buddy/` | **ESP32-S3**（ESP-IDF + ESP-SR V3.0） | **P0-2**：生态与端侧语音算法参照，1–4 麦 AFE/AECNET1/WakeNet10 现成；复用 `sdk/` 接口 |
+| `bk-buddy/` | **BK7258**（Armino AIDK / `bk_solution_ai`）；小封装备选 BK7236 | **P0-1**：加权评分 8.20（全双工方案第一）；Wi-Fi 6 + 音频 Codec/DMIC + 16 MB PSRAM SiP，端侧 AEC/NS/KWS + 火山 RTC |
+| `ab-buddy/` | 中科蓝讯 **AB6003G** | **P0-3 验证**：加权名义第一（8.40，¥1.3–1.5）；立项前须先做真板端侧 AEC/打断验证 |
 | `rtl-buddy/` | RTL8726E / RTL8730E（Ameba AIVoice） | **P1（待询价）**：HiFi 5 DSP 2–3 麦 AEC/BF/自定义唤醒、双频 Wi-Fi 6 |
 | `ws-buddy/` | 海思 WS63 + 国芯微 GX8006（双芯） | **P2 观察**：国产化 Wi-Fi 6 + 星闪 + 离线语音，需评估双芯工具链成本 |
 | `linux-buddy/` | Linux | 开发/仿真/VPS 网关侧验证平台，便于 CI 回归 |
 | `win-buddy/` | Windows | 工具链、模拟器与调试辅助 |
 
-**候选芯片池与价格/能力对比**：见 `hw_design/workflow/08_wifi_audio_soc_candidates.md`（含中科蓝讯 AB6003G、泰芯 TXW81X、联盛德 W801 等低成本云端对话方案，以及 GD32VW553 等排除项）。
+**候选芯片池、价格/能力对比与加权评分排序**：见 `hw_design/workflow/08_wifi_audio_soc_candidates.md`（第 8 节按成本 50% / 体积·模组 20% / 语音 20% / 开发难度 10% 打分；含泰芯 TXW81X、联盛德 W801 等低成本方案及 GD32VW553 等排除项）。
 
-**推进原则**：`xr-buddy` 先跑通关键技术 → 抽象沉淀到 `sdk/` → 按 `esp-buddy` → `bk-buddy` → `rtl-buddy` → `ws-buddy` 顺序以同一注册契约移植 → `linux-buddy` 作为 CI 可运行的回归载体。硬件初期可用 XR872，后期切换平台不应改写产品应用逻辑。
+**推进原则**：`xr-buddy` 先跑通关键技术 → 抽象沉淀到 `sdk/` → 按 `bk-buddy` → `esp-buddy` → `ab-buddy`（先验证 AEC）→ `ws-buddy` / `rtl-buddy` 顺序以同一注册契约移植 → `linux-buddy` 作为 CI 可运行的回归载体。硬件初期可用 XR872，后期切换平台不应改写产品应用逻辑。
 
 ## 2. 每个 `<platform>-buddy/` 的推荐结构
 
