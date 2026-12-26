@@ -105,11 +105,56 @@ typedef struct vb_host_wifi {
     bool scan_done; /* 是否已有可用扫描结果 */
 } vb_host_wifi_t;
 
+typedef enum vb_host_ota_mode {
+    VB_HOST_OTA_MODE_XR = 0, /* XR872 型：无待确认/无回滚，verify_and_switch 即永久切换 */
+    VB_HOST_OTA_MODE_AB = 1  /* BK7258 A/B 型：verify_and_switch 仅布防，confirm 后才永久，可回滚 */
+} vb_host_ota_mode_t;
+
+#define VB_HOST_OTA_SLOTS 2
+
+typedef struct vb_host_ota {
+    vb_host_ota_mode_t mode;
+
+    /* 模拟非易失引导元数据（掉电/重启保留） */
+    int active_slot;      /* 当前运行槽 0 / 1 */
+    int boot_slot;        /* 引导目标槽 0 / 1 */
+    bool pending_confirm; /* A/B：已布防/试运行待确认（对应 OTA 头 custm == 0x1） */
+    uint32_t slot_size[VB_HOST_OTA_SLOTS];
+    char slot_version[VB_HOST_OTA_SLOTS][32];
+
+    /* 模拟易失升级会话（掉电清空；abort 释放） */
+    bool session_active;
+    uint32_t expected_size;
+    uint32_t session_bytes;
+
+    /* 可注入返回值，零初始化即 VB_OK */
+    int begin_rc;
+    int write_rc;
+    int verify_rc;
+    int confirm_rc;
+    int rollback_rc;
+    int abort_rc;
+    int get_info_rc;
+    uint32_t write_fail_at_bytes; /* 非 0：写入跨过该字节即失败（返回 write_rc，0 时用 VB_ERR_IO） */
+    uint32_t get_info_fail_next;  /* 接下来 N 次 get_info 失败（返回 get_info_rc，0 时用 VB_ERR_IO） */
+
+    /* 调用记录 */
+    uint32_t begin_calls;
+    uint32_t write_calls;
+    uint32_t verify_calls;
+    uint32_t confirm_calls;
+    uint32_t rollback_calls;
+    uint32_t abort_calls;
+    uint32_t get_info_calls;
+    uint32_t reboots; /* vb_host_ota_simulate_reboot 次数（SM 绝不应触发） */
+} vb_host_ota_t;
+
 typedef struct vb_host_ctx {
     vb_host_osal_t osal;
     vb_host_audio_t audio;
     vb_host_aec_t aec;
     vb_host_wifi_t wifi;
+    vb_host_ota_t ota;
 } vb_host_ctx_t;
 
 /* 聚合 ops 与注册（mock 覆盖 osal/audio/aec；wifi/net/pm/ota/cloud 在 M1 为 NULL） */
@@ -136,6 +181,12 @@ extern const vb_osal_ops_t vb_host_osal_ops;
 extern const vb_audio_ops_t vb_host_audio_ops;
 extern const vb_aec_ops_t vb_host_aec_ops;
 extern const vb_wifi_ops_t vb_host_wifi_ops;
+extern const vb_ota_ops_t vb_host_ota_ops;
+
+/* ota mock：重置为指定模式（槽 0 = 1.0.0/4096B 运行中，槽 1 空） */
+void vb_host_ota_reset(vb_host_ctx_t *h, vb_host_ota_mode_t mode);
+/* 模拟掉电重启：清易失升级会话与一次性注入计数；引导元数据保留，活跃槽切到 boot_slot */
+void vb_host_ota_simulate_reboot(vb_host_ctx_t *h);
 
 /* wifi mock：模拟驱动异步上报事件（由测试显式调用，驱动侧不会自动发） */
 void vb_host_wifi_emit(vb_host_ctx_t *h, vb_event_t ev, const vb_wifi_event_info_t *info);

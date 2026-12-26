@@ -3,7 +3,7 @@ AR ?= ar
 CFLAGS ?= -std=c99 -Wall -Wextra -Werror
 CPPFLAGS ?= -Iinclude
 
-SRC := src/vb_platform.c src/vb_log.c src/vb_ringbuf.c src/vb_wifi_sm.c
+SRC := src/vb_platform.c src/vb_log.c src/vb_ringbuf.c src/vb_wifi_sm.c src/vb_ota_sm.c
 OBJ := $(SRC:.c=.o)
 LIB := libvbcommon.a
 TESTS := tests/test_common tests/test_ringbuf

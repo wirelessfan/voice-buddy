@@ -24,5 +24,5 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: host-buddy mock pipeline (M1 audio/AEC + M2 wifi_sm)
+      - name: host-buddy mock pipeline (M1 audio/AEC + M2 wifi/ota sm)
         run: make -C products/host-buddy test

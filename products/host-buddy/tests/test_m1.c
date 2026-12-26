@@ -186,9 +186,9 @@ int main(void)
     ops = vb_host_platform_ops();
     CHECK(ops != NULL);
     CHECK(ops->osal != NULL && ops->audio != NULL && ops->aec != NULL);
-    CHECK(ops->wifi != NULL && ops->net == NULL && ops->pm == NULL && ops->ota == NULL);
+    CHECK(ops->wifi != NULL && ops->net == NULL && ops->pm == NULL && ops->ota != NULL);
     CHECK(vb_platform_register(ops, &h) == VB_OK);
-    CHECK(vb_platform_has() == (VB_CAP_OSAL | VB_CAP_WIFI | VB_CAP_AUDIO | VB_CAP_AEC));
+    CHECK(vb_platform_has() == (VB_CAP_OSAL | VB_CAP_WIFI | VB_CAP_AUDIO | VB_CAP_AEC | VB_CAP_OTA));
     CHECK(vb_platform_register(ops, &h) == VB_ERR_PLATFORM_ALREADY_REGISTERED);
     CHECK(vb_platform_ctx() == &h);
 

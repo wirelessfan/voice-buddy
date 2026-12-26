@@ -41,6 +41,7 @@ sdk/common/tests/test_ringbuf
 products/host-buddy/build/
 products/host-buddy/tests/test_m1
 products/host-buddy/tests/test_wifi_sm
+products/host-buddy/tests/test_ota_sm
 
 # 崩溃转储
 *.stackdump

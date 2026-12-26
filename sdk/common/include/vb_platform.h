@@ -17,7 +17,7 @@
 extern "C" {
 #endif
 
-#define VB_COMMON_VERSION "0.3.0"
+#define VB_COMMON_VERSION "0.4.0"
 
 /* 扩展错误码：在 vb_types.h 分段基址上偏移，避免污染通用码 */
 #define VB_ERR_PLATFORM_ALREADY_REGISTERED (VB_ERR_PLATFORM_BASE - 1)
