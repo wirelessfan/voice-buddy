@@ -23,6 +23,7 @@ hw_design/
     ├── 05_contest_prompt.md         # 统一参赛提示词（直接复制给各 AI）
     ├── 06_xr872_reference_index.md  # XR872_offical 资料索引
     ├── 07_xr_buddy_two_versions.md  # XR-BUDDY 双硬件版本（DBG/PROD）设计规格
+    ├── 08_wifi_audio_soc_candidates.md # WiFi+Audio SoC 候选调研与移植计划
     └── XR872资料补齐说明.md          # 大二进制资料从官方渠道补齐
 ```
 
