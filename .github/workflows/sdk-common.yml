@@ -1,19 +1,28 @@
-name: sdk/common C regression
+name: host regression (sdk/common + host-buddy)
 
 on:
   push:
     paths:
       - "sdk/common/**"
+      - "products/host-buddy/**"
       - ".github/workflows/sdk-common.yml"
   pull_request:
     paths:
       - "sdk/common/**"
+      - "products/host-buddy/**"
       - ".github/workflows/sdk-common.yml"
 
 jobs:
-  host-test:
+  sdk-common:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Compile and run sdk/common host test
+      - name: sdk/common host tests
         run: make -C sdk/common test
+
+  host-buddy-m1:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: host-buddy M1 mock pipeline
+        run: make -C products/host-buddy test

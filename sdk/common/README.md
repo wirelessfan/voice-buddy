@@ -35,9 +35,14 @@
 | `include/vb_ota.h` | OTA 写入/切换/确认/回滚 ops |
 | `include/vb_cloud.h` | VPS 网关消息与会话契约（平台无关服务层接口） |
 | `include/vb_platform.h` | `vb_platform_ops_t` 聚合注册、能力查询与统一初始化入口 |
+| `include/vb_ringbuf.h` | 定长字节环形缓冲（SPSC、无锁、无分配），帧队列基础原件 |
 | `src/vb_platform.c` | 注册表实现（单实例、重复注册拒绝、未支持模块优雅降级） |
 | `src/vb_log.c` | 轻量日志分发（通过注入 sink，不直接写串口） |
+| `src/vb_ringbuf.c` | 环形缓冲实现（wrap 读写、容量边界、reset） |
 | `tests/test_common.c` | host 侧最小回归：mock 平台注册、能力查询、日志回调 |
+| `tests/test_ringbuf.c` | host 侧环形缓冲回归：回绕、溢出裁剪、边界 |
+
+> **v0.2.0 契约修正（M1 暴露）**：`vb_osal_ops_t` 的 mutex/sem/queue/timer 原先 `create` 返回 `int` 但后续操作不带句柄，多实例无法区分；现统一为「create 返回 id，后续操作显式传入 id」。期间无任何平台实现受影响。
 
 ## 3. 平台接入步骤（xr-buddy / bk-buddy / esp-buddy / linux-buddy）
 

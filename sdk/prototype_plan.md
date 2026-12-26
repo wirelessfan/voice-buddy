@@ -17,9 +17,9 @@
 ## 2. 原型分三层
 
 ```
-L0 契约层   sdk/common/include/*.h               （已完成，冻结）
-L1 公共运行时 sdk/common/src/vb_*.c              （下一步：状态机 + 缓冲 + 流水线，平台无关）
-L2 参考平台 products/host-buddy/                 （mock 全部 ops，host 跑全链路回归）
+L0 契约层   sdk/common/include/*.h               （已完成，冻结；v0.2.0 修正 osal 句柄）
+L1 公共运行时 sdk/common/src/vb_*.c              （M1 已完成 vb_ringbuf；状态机待 M2）
+L2 参考平台 products/host-buddy/                 （M1 已完成 osal/audio/aec mock；net/cloud/pm/ota 待 M2/M3）
 L3 薄 port  products/{bk,xr}-buddy/port/*.c      （最后写，只做 API 翻译）
 ```
 
@@ -37,19 +37,20 @@ L3 薄 port  products/{bk,xr}-buddy/port/*.c      （最后写，只做 API 翻�
 可选第二批：`src/vb_pipe.c`（audio→aec→vad→session 回调串联）、`src/vb_cloud_proto.c`（网关 JSON 编解码，只走 `vb_net`）。
 判据：**每个状态机只依赖 ops 与自己的 ctx**，可脱离硬件跑单测；回调上下文、重入约束在头文件写清。
 
-### L2 参考平台 `products/host-buddy/`（新建，纯 host 运行）
+### L2 参考平台 `products/host-buddy/`（纯 host 运行；M1 已落地，其余待 M2/M3）
 
-| 文件 | mock 行为 |
-|---|---|
-| `port/platform_mock.c` | 组装 `vb_platform_ops_t` 并 `vb_platform_register()` |
-| `port/osal_mock.c` | 单线程协作调度（或 pthread）+ 虚拟 tick，可手动推进时间 |
-| `port/audio_mock.c` | 从 WAV 注入 16 kHz 单声道 mic 帧，把播放写入 WAV；`play_ref` 同时锁存参考 |
-| `port/aec_mock.c` | 用固定 FIR `h` 把 ref 混进 mic，模拟回声；输出 ERLE 数值，可做 golden test |
-| `port/net_mock.c` / `cloud_mock.c` | 脚本化网关：可注入 RTT、断线、超时、坏包 |
-| `port/pm_mock.c` / `ota_mock.c` | 可注入「OTA 写到 37% 掉电」「睡眠被错误唤醒」 |
-| `tests/` + `Makefile` | `make -C products/host-buddy test` 一条命令跑全链路 |
+| 文件 | mock 行为 | 状态 |
+|---|---|---|
+| `port/platform_mock.c` | 组装 `vb_platform_ops_t` 并 `vb_platform_register()`；wifi/net/pm/ota/cloud 为 NULL | M1 已实现 |
+| `port/osal_mock.c` | 单线程虚拟 tick（`vb_host_osal_advance`）+ 周期定时器（句柄式）；任务/mutex/sem/queue 返回 `VB_ERR_NOT_SUPPORTED` | M1 已实现（并发原语待 M2） |
+| `port/audio_mock.c` | `vb_host_audio_emit` 模拟 DMA 注入 16 kHz/10 ms mic 帧；`play_ref` 锁存「送 DAC 的最终 PCM」；WAV 写出（`vb_host_wav_write`） | M1 已实现 |
+| `port/aec_mock.c` | 房间回声模型（`vb_host_room_*`，4 抽头）把 ref 混进 mic；demo 级 NLMS 自适应滤波；ERLE 统计与复位 | M1 已实现 |
+| `port/net_mock.c` / `cloud_mock.c` | 脚本化网关：注入 RTT、断线、超时、坏包 | 待 M3 |
+| `port/pm_mock.c` / `ota_mock.c` | 注入「OTA 写到 37% 掉电」「睡眠被错误唤醒」 | 待 M2 |
+| `tests/test_m1.c` + `Makefile` | `make -C products/host-buddy test` 跑 300 帧端到端：逐帧断言、零积压、0 帧算法时延、ERLE > 15 dB、WAV 产物 | M1 已实现 |
 
 价值：**在拿板子之前暴露契约漏洞**（例如 `vb_aec` 的帧对齐、`vb_ota` 的回滚语义、`vb_pm` 的挂起顺序），改头文件只改一处。
+**M1 已暴露并修复的第一个契约缺陷**：`vb_osal` 的 mutex/sem/queue/timer 原来 create 返回 `int` 但后续操作不带句柄，实现端只能退化成单实例；现在统一为「create 返回 id，后续操作显式传入 id」，`VB_COMMON_VERSION` 升到 `0.2.0`。
 
 ### L3 薄 port（放最后）
 
@@ -61,7 +62,7 @@ L3 薄 port  products/{bk,xr}-buddy/port/*.c      （最后写，只做 API 翻�
 | 里程碑 | 内容 | 验收 |
 |---|---|---|
 | M0 | 契约 + 注册表（已完成） | `make -C sdk/common test` 编译通过；ARM GCC `-Werror` 干净 |
-| M1 | `host-buddy` + `osal/audio` mock | 16 kHz/10 ms 帧经 ringbuf 进 AEC mock 再出 WAV，端到端时延可断言 |
+| M1 ✅ | `host-buddy` + `osal/audio/aec` mock + `vb_ringbuf` | **已完成（2026-12-26）**：`make -C products/host-buddy test` 300 帧通过，零积压/0 帧算法时延断言、ERLE 91.5 dB（mock）、WAV 产物 |
 | M2 | wifi / ota / pm 三个状态机 | 每个状态至少一条正向 + 一条错误转移单测；故障注入后无死锁 |
 | M3 | `vb_session` + `vb_pipe` | host 上跑通「唤醒→录音→上行→TTS 回放→AEC 参考 tee→打断→再听」全链路，输出会话日志 |
 | M4 | `bk-buddy` 薄 port | 真板最小闭环：OSAL 调度→Wi-Fi→音频 loopback/AEC→云端 ping→OTA A/B 回滚→深睡唤醒恢复 |

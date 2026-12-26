@@ -14,6 +14,7 @@
 | `ws-buddy/` | 海思 WS63 + 国芯微 GX8006（双芯） | **P2 观察**：国产化 Wi-Fi 6 + 星闪 + 离线语音，需评估双芯工具链成本 |
 | `linux-buddy/` | Linux | 开发/仿真/VPS 网关侧验证平台，便于 CI 回归 |
 | `win-buddy/` | Windows | 工具链、模拟器与调试辅助 |
+| `host-buddy/` | host（PC/CI 模拟）+ `sdk/common` | **M1 参考平台**：mock osal/audio/aec 跑到 16 kHz/10 ms 帧通路与 ERLE 回归，`make -C products/host-buddy test`；只做回归，不入产品固件 |
 
 **候选芯片池、价格/能力对比与加权评分排序**：见 `hw_design/workflow/08_wifi_audio_soc_candidates.md`（第 8 节按价格 30% / WiFi 基础能力 10% / 语音 25% / 体积·模组 20% / 开发容易度 5% / 低功耗 10% 打分；含泰芯 TXW81X、联盛德 W801 等低成本方案及 GD32VW553 等排除项）。
 

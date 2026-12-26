@@ -3,9 +3,10 @@ AR ?= ar
 CFLAGS ?= -std=c99 -Wall -Wextra -Werror
 CPPFLAGS ?= -Iinclude
 
-SRC := src/vb_platform.c src/vb_log.c
+SRC := src/vb_platform.c src/vb_log.c src/vb_ringbuf.c
 OBJ := $(SRC:.c=.o)
 LIB := libvbcommon.a
+TESTS := tests/test_common tests/test_ringbuf
 
 .PHONY: all test clean
 
@@ -20,8 +21,12 @@ $(LIB): $(OBJ)
 tests/test_common: tests/test_common.c $(LIB)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(LIB) -o $@
 
-test: tests/test_common
+tests/test_ringbuf: tests/test_ringbuf.c $(LIB)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(LIB) -o $@
+
+test: $(TESTS)
 	./tests/test_common
+	./tests/test_ringbuf
 
 clean:
-	rm -f $(OBJ) $(LIB) tests/test_common tests/test_common.exe
+	rm -f $(OBJ) $(LIB) $(TESTS) tests/*.exe
