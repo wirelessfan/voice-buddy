@@ -306,3 +306,74 @@
 #### 立项前必须拿到的报价（替换表中的 D 级数据）
 
 向蓝讯代理/原厂书面索取 AB6003G 的 **1k / 10k 阶梯含税报价 + 是否需外挂 SPI NOR**（第三方存储调研报告称 AB6xxx Wi-Fi 线需外挂 4–16 MB SPI NOR，与官网 datasheet「内置 16 Mbit Flash」口径冲突，必须核实）；同时按**同一口径**重报 ESP32-S3 全方案（芯片 + Flash/PSRAM + 音频 ADC/Codec）、TXW81X 与 WS63+GX8006。拿到报价后再把 `C_min` 与价格列整体替换，总分与移植顺序随之重算。当前保留原表作为基准，但在决策时以本节证据等级为准。
+
+### 8.7 BK7258 开放资料与 SDK 索引
+
+**结论**：BK7258 是本表中**公开度最高**的方案之一。芯片 datasheet、开发板硬件参考资料、Armino 基础 SDK、以及包含 AEC / NS / KWS / 火山 RTC / OTA A/B 的完整 AI 整机方案，均在 GitHub / Gitee 公开可下载；与 8.5 节 AB6003G「闭源 Turnkey + 无公开 API」形成决定性对比。注意：不存在 `BK7528` 料号，正确型号为 **BK7258**。
+
+| 类别 | 资源 | 链接 / 获取方式 |
+|---|---|---|
+| 芯片 Datasheet | `BK7258 Datasheet` V2.2（2025/8/4，88 页；含 QFN88、QN6854、QN6855 引脚定义） | [官方 PDF](https://docs.bekencorp.com/spec/BK7258/BK7258%C2%A0Datasheet.pdf) · [立创镜像](https://atta.szlcsc.com/upload/public/pdf/source/20251127/3E2C5A125F7501CF8881A2782356EC17.pdf) |
+| 硬件参考 | AI 玩具 AIDK 开发板硬件资料（原理图 / BOM 等） | [hw-reference](https://docs.bekencorp.com/arminodoc/bk_ai_smp/bk7258/en/v3.1.1/hw-reference/index.html) |
+| 在线文档 | BK7258 AI 方案文档 / Armino SMP SDK 文档 | [AI 方案](https://docs.bekencorp.com/arminodoc/bk_ai_smp/bk7258/en/v3.1.1/index.html) · [Armino SMP SDK](https://docs.bekencorp.com/arminodoc/bk_avdk_smp/smp_doc/bk7258/en/v3.1.1/index.html) |
+| 基础 SDK | `bekencorp/bk_avdk_smp`（Armino SMP，三核 AMP 架构） | [GitHub](https://github.com/bekencorp/bk_avdk_smp) · [Gitee](https://gitee.com/bekencorp/bk_avdk_smp) |
+| 整机方案 | `bk_solution_ai`（AI 玩具）、`bk_solution_doorbell`（可视门铃/门锁）、`bk_solution_dashboard`（两轮车仪表） | [AI](https://github.com/bekencorp/bk_solution_ai) · [门铃](https://github.com/bekencorp/bk_solution_doorbell) · [两轮车](https://github.com/bekencorp/bk_solution_dashboard) |
+| 旧版 AIDK | `bekencorp/bk_aidk`，分支 `ai_release/v2.0.1`（火山 RTC AIGC Demo 教程仍以此为准） | [GitHub](https://github.com/bekencorp/bk_aidk) |
+| 编译与烧录 | BKFIL 串口烧录工具 / 网页烧录 / Docker 镜像 / Windows Armino Bash | [BKFIL](https://dl.bekencorp.com/tools/bkfil/v4) · [网页烧录](https://connect.aclsemi.com/) · `bekencorp/armino-idk:1.5+` · [Armino Bash](https://dl.bekencorp.com/tools/arminosdk/WindowsInstaller/Armino-Bash-Setup_0.3.0.exe) |
+| 硬件获取 | AIDK 开发板 / BK7258 芯片（博通淘宝店） | [AIDK 板](https://item.taobao.com/item.htm?id=899826514287) · [芯片](https://item.taobao.com/item.htm?id=952954434009) |
+| 社区支持 | Armino 开发者论坛 / 博通文档中心 | [论坛](https://armino.bekencorp.com/) · [文档中心](https://docs.bekencorp.com/) |
+
+**与 voice-buddy 验收项直接对应的参考工程**（均在 `bk_solution_ai` 内）：
+
+- `beken_genie`：双屏显示、语音唤醒与 AI 对话、图像识别、**AEC / NS / KWS 端侧音频处理**、声网 RTC、OpenAI / 豆包 / DeepSeek 接入。
+- `volc_rtc`：功能同上，RTC 后端替换为火山引擎。
+- `volc_rtc_ab`：在 `volc_rtc` 基础上增加 **OTA A/B 双分区升级**，对应 `sdk/` 的 OTA 门禁。
+- 补充对照：`bk_solution_doorbell` 提供双向对讲 AEC + 一路摄像头 + AP 掉电低功耗保活，适合验证全双工打断路径。
+
+**最小上手路径**：
+
+```bash
+git config --global core.autocrlf false   # Windows 必做，否则 CRLF 导致脚本/构建失败
+mkdir -p ~/armino && cd ~/armino
+git clone --branch release/v3.1.1.8 https://github.com/bekencorp/bk_avdk_smp.git
+git clone --branch release/v3.1.1.8 https://github.com/bekencorp/bk_solution_ai.git
+cd bk_avdk_smp && sudo bash tools/env_tools/setup/armino_env_setup.sh
+cd ../bk_solution_ai/projects/beken_genie && make bk7258 SDK_DIR=~/armino/bk_avdk_smp
+```
+固件产物：`projects/beken_genie/build/bk7258/beken_genie/package/all-app.bin`，用 BKFIL 经 DL_UART0 烧录；日志与 CLI 同为 DL_UART0，115200 bps。也支持 `./dbuild.sh make bk7258`（Linux/macOS）或 `.\dbuild.ps1`（Windows PowerShell）走 Docker 编译。**SDK 与方案必须使用完全相同的 `release/v3.1.1.x` 标签**；量产选最高正式 tag，`release/v3.1.1` 仅为未完全发布测试的维护分支。
+
+> **版本分界（本地 clone 实测确认，切勿混用）**：`release/v3.1.1.x` 对应 **BK7258**（含 `beken_genie` / `volc_rtc` / `volc_rtc_ab` 三个 AI 玩具工程）；`release/v4.0.1.x` 已切到 **BK7259**（README_CN 标题为「BK7259 机器人解决方案」，`make bk7259`，工程变为 `beken_robot` / `beken_robot_dog` / `beken_muse`）。因此 BK7258 移植必须锁定 `release/v3.1.1.x`，不要误 clone 最新 v4 标签。
+
+**开放边界（仍需核实 / 不可假设）**：
+
+1. GitHub 与 Gitee 公开；GitLab（`gitlab.bekencorp.com`）仅对企业客户开放，需联系 FAE 申请权限。
+2. 工程源码、构建脚本与硬件参考公开，但 **KWS / AEC / NS 算法核心是完整源码还是预编译静态库，需 clone 后逐项核实**；不要把「SDK 公开」等同于「算法可修改」。
+3. 硬件原理图/PCB 原件在在线文档的「硬件资料」页，不是独立公开仓库；AIDK 开发板需另购。
+4. 对 8.5 与 8.6 的影响：BK7258 以可查的 ¥10 价位提供可审计、可自建 CI 的公开工程，而 AB6003G 的 ¥1.50 只是未经报价证实的媒体目标价且 SDK 闭源。**`bk-buddy` 作为全双工首发主选的证据链进一步加固**；本地 clone 与工程可行性实测记录见 8.8。
+
+### 8.8 本地 clone 与工程可行性验证记录（2026-12-26）
+
+**落盘位置与版本**（均在 `voice-buddy` 主仓库 `.gitignore` 中忽略，仅本地验证用，不入库）：
+
+| 路径 | 源 / 标签 | 版本标识 | 浅克隆 pack |
+|---|---|---|---:|
+| `vendor/bekencorp/bk_avdk_smp` | Gitee `bekencorp/bk_avdk_smp` @ `release/v3.1.1.8`（本地分支 `bk7258-v3.1.1.8`） | `1cfd56af` | 311.44 MiB |
+| `vendor/bekencorp/bk_solution_ai` | Gitee `bekencorp/bk_solution_ai` @ `release/v3.1.1.8`（本地分支 `bk7258-v3.1.1.8`） | `84de0f8` | 41.32 MiB |
+
+> 获取过程中 GitHub 经本机代理超时（`Empty reply from server` / `schannel handshake failed`），改用官方等价公开源 Gitee 成功；Windows 首次 checkout 因 36,788 个文件中 3 条超长路径失败，设置仓库级 `core.longpaths true` 后 `reset --hard HEAD` 完整恢复。因此 **Windows + Git for Windows 克隆 Armino SDK 需先开 `core.longpaths true` 并关闭 `core.autocrlf`**，且不要将 `vendor/` 提交入库。
+
+**源码级验证通过项**：
+
+| 验证项 | 结果 | 实证位置 |
+|---|---|---|
+| `make bk7258` 目标存在 | 通过：Makefile 正确解析 `Project: beken_genie / TARGET: bk7258`，并层级调用 SDK `project_main.mk` | `projects/beken_genie/Makefile` |
+| BK7258 芯片配置齐备 | 通过：AP/CP 双侧均有 `bk7258_ap.defconfig`、链接脚本 `bk7258_ap_bsp.ld`、`toolchain-bk7258_ap.cmake` 及 `cp/middleware/soc/bk7258` | `bk_avdk_smp/ap/middleware/soc/bk7258_ap/`、`cp/middleware/soc/bk7258/` |
+| 语音完整工程 | 通过：`beken_genie`（声网 RTC + AEC / KWS / NS）、`volc_rtc`（火山 RTC）、`volc_rtc_ab`（OTA A/B）、`ai_camera` | `bk_solution_ai/projects/` |
+| AEC / NS / VAD / AGC | **库与头文件均可见**：`libaec.a`、`libaec_v3.a`、`libaud_ns.a`、`libaud_vad.a`、`libagc.a`，对应 `aec_algorithm.h`、`aec_v3_algorithm.h`、`aec.h`、`aec_v3.h` | `bk_avdk_smp/ap/components/bk_libs/bk7258_ap/libs/`、`ap/include/modules/` |
+| 环境脚本 | 通过：`tools/env_tools/setup/armino_env_setup.sh`、Windows Armino Bash、`dbuild.sh` / `dbuild.ps1`、Docker 镜像 `bekencorp/armino-idk:1.5+` | `bk_avdk_smp/` |
+
+**开放边界实证（修正此前假设）**：AEC、NS、VAD、AGC、KWS 与第三方 SDK（声网、火山、CS2P2P、wanson ASR）均以**预编译静态库 `.a` + 公开头文件/调用示例**形式交付，**算法实现源码不开放**。因此「开放」指的是整机工程、构建链路、驱动与 API 层可审计、可自建 CI，而**无法自行改动 AEC 内核或 KWS 模型**；双讲 ERLE、播放期间并发唤醒与打断时延仍须通过实机测试或原厂书面指标确认。
+
+**当前环境阻塞项（尚未完成固件编译）**：本机 PATH 中有 `make` 与 Python 3，但无 `gcc` 与 `docker`；使用 Git Bash 自带 Cygwin `make` 试跑 `make bk7258` 时触发 `STATUS_ACCESS_VIOLATION`（`make.exe` 崩溃，非 SDK 问题）。要完成真实固件编译，需先安装 **Armino Bash** 或 **Docker Desktop + `bekencorp/armino-idk:1.5+`**，另备 BKFIL 烧录工具与 AIDK 开发板做实机验证。
+
+**结论**：BK7258 的源码级可行性与开放度已证实，`bk-buddy` 可作为全双工首发主选推进；下一阶段以「Armino Bash/Docker 编译 `beken_genie` + `volc_rtc_ab` → 实机测 AEC/打断/OTA A/B」为门禁，且需同步向博通索取 AEC/KWS 指标与 10k/100k 阶梯报价。

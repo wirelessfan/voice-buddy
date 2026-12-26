@@ -23,6 +23,9 @@ hw_design/XR872_offical/**/*.enet
 hw_design/XR872_offical/**/*.esch2
 hw_design/XR872_offical/**/*.dxf
 
+# 第三方芯片原厂 SDK / 方案源码（体积大、由官方仓库维护，仅本地验证用，不入库）
+vendor/bekencorp/
+
 # 临时与系统文件
 Thumbs.db
 desktop.ini
