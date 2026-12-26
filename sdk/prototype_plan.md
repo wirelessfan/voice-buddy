@@ -1,13 +1,13 @@
 # sdk 原型方案（2026-12-26，供各平台对齐）
 
 > 目标：把已冻结的契约头变成**一条在 host 上能跑通、能回归的闭环**，再让 `bk-buddy` / `xr-buddy` 只写 `port/`。
-> 状态：契约骨架已落地（`sdk/common`，11 个接口头 + 注册表 + host 编译回归），公共运行时与参考平台**尚未开始**——这是下一步唯一焦点。
+> 状态：契约 v0.3.0（`sdk/common`，`vb_wifi` 已按两颗芯片真实 API 修订，见 `sdk/common/docs/wifi_port_mapping.md`）；M1（音频/AEC 闭环）与 M2 的 WiFi 部分已落地并有 host 回归；`vb_ota_sm` / `vb_pm_sm` 与 M3 待做。
 
 ## 1. 已有资产（不要重做，也不要另起命名）
 
 | 层 | 内容 | 状态 |
 |---|---|---|
-| 契约 | `sdk/common/include/*.h`（types/log/osal/wifi/net/audio/aec/pm/ota/cloud/platform），纯 C99、无平台宏 | ✅ 已冻结 v0.1.0 |
+| 契约 | `sdk/common/include/*.h`（types/log/osal/wifi/net/audio/aec/pm/ota/cloud/platform），纯 C99、无平台宏 | ✅ v0.3.0（osal 句柄 v0.2；wifi 扫描结果/SoftAP/事件信息 v0.3） |
 | 注册表 | `sdk/common/src/vb_platform.c`、`vb_log.c`（单实例、重复注册拒绝、未支持模块降级） | ✅ |
 | 回归 | `sdk/common/tests/test_common.c` + `Makefile` + `.github/workflows/sdk-common.yml` | ✅ 编译校验通过（ARM GCC） |
 | 平台契约 | `products/bk-buddy/AGENTS.md`（§4 AEC 参考通道强制约束）、`xr-buddy/AGENTS.md` | ✅ 文档就绪 |
@@ -17,9 +17,9 @@
 ## 2. 原型分三层
 
 ```
-L0 契约层   sdk/common/include/*.h               （已完成，冻结；v0.2.0 修正 osal 句柄）
-L1 公共运行时 sdk/common/src/vb_*.c              （M1 已完成 vb_ringbuf；状态机待 M2）
-L2 参考平台 products/host-buddy/                 （M1 已完成 osal/audio/aec mock；net/cloud/pm/ota 待 M2/M3）
+L0 契约层   sdk/common/include/*.h               （v0.3.0；wifi 取据 docs/wifi_port_mapping.md）
+L1 公共运行时 sdk/common/src/vb_*.c              （已有 vb_ringbuf、vb_wifi_sm；ota/pm/session 待做）
+L2 参考平台 products/host-buddy/                 （已有 osal/audio/aec/wifi mock + test_m1/test_wifi_sm；net/cloud/pm/ota 待 M2/M3）
 L3 薄 port  products/{bk,xr}-buddy/port/*.c      （最后写，只做 API 翻译）
 ```
 
@@ -29,7 +29,7 @@ L3 薄 port  products/{bk,xr}-buddy/port/*.c      （最后写，只做 API 翻�
 |---|---|---|
 | `src/vb_ringbuf.c` + `include/vb_ringbuf.h` | 定长环形缓冲（字节/帧两种视图），SPSC 语义注释清楚 | 无 |
 | `src/vb_pool.c` + `include/vb_pool.h` | 静态帧池：16 kHz / 10 ms（160 点）帧对象复用，**零 malloc** | 无 |
-| `src/vb_wifi_sm.c` | 配网/连接状态机：`IDLE→SCAN→CONNECT→DHCP→ONLINE→BACKOFF`，只调 `vb_wifi_ops` + osal 定时器 | vb_wifi |
+| `src/vb_wifi_sm.c` + `include/vb_wifi_sm.h` | 配网/连接状态机：`IDLE/SCANNING/CONNECTING/ONLINE/BACKOFF/AP`，扫描/连接超时、指数退避+抖动+上限、手动断开保护、事件去重；**已完成（M2 WiFi 部分）** | vb_wifi + vb_osal |
 | `src/vb_ota_sm.c` | `DOWNLOAD→VERIFY→WRITE→SWITCH→CONFIRM/ROLLBACK`，下载进度与确认超时可注入 | vb_ota |
 | `src/vb_pm_sm.c` | `ACTIVE→SLEEP→DEEP→SLEEP→ACTIVE`，唤醒源位图 + 睡眠前外设挂起钩子 | vb_pm |
 | `src/vb_session.c` | 语音会话状态机：`IDLE→WAKING→LISTEN→UPLINK→THINK→SPEAK`，`BARGE_IN` 从 SPEAK 直接回 LISTEN | vb_aec 事件 + vb_cloud |
@@ -41,10 +41,11 @@ L3 薄 port  products/{bk,xr}-buddy/port/*.c      （最后写，只做 API 翻�
 
 | 文件 | mock 行为 | 状态 |
 |---|---|---|
-| `port/platform_mock.c` | 组装 `vb_platform_ops_t` 并 `vb_platform_register()`；wifi/net/pm/ota/cloud 为 NULL | M1 已实现 |
+| `port/platform_mock.c` | 组装 `vb_platform_ops_t` 并 `vb_platform_register()`；wifi 已接入，net/pm/ota/cloud 为 NULL | M1/M2 已实现 |
 | `port/osal_mock.c` | 单线程虚拟 tick（`vb_host_osal_advance`）+ 周期定时器（句柄式）；任务/mutex/sem/queue 返回 `VB_ERR_NOT_SUPPORTED` | M1 已实现（并发原语待 M2） |
 | `port/audio_mock.c` | `vb_host_audio_emit` 模拟 DMA 注入 16 kHz/10 ms mic 帧；`play_ref` 锁存「送 DAC 的最终 PCM」；WAV 写出（`vb_host_wav_write`） | M1 已实现 |
 | `port/aec_mock.c` | 房间回声模型（`vb_host_room_*`，4 抽头）把 ref 混进 mic；demo 级 NLMS 自适应滤波；ERLE 统计与复位 | M1 已实现 |
+| `port/wifi_mock.c` | v0.3.0 `vb_wifi_ops` mock：记录调用/参数、注入返回码、测试显式 `emit_*` 模拟驱动事件（不模拟策略） | M2 已实现 |
 | `port/net_mock.c` / `cloud_mock.c` | 脚本化网关：注入 RTT、断线、超时、坏包 | 待 M3 |
 | `port/pm_mock.c` / `ota_mock.c` | 注入「OTA 写到 37% 掉电」「睡眠被错误唤醒」 | 待 M2 |
 | `tests/test_m1.c` + `Makefile` | `make -C products/host-buddy test` 跑 300 帧端到端：逐帧断言、零积压、0 帧算法时延、ERLE > 15 dB、WAV 产物 | M1 已实现 |
@@ -63,7 +64,7 @@ L3 薄 port  products/{bk,xr}-buddy/port/*.c      （最后写，只做 API 翻�
 |---|---|---|
 | M0 | 契约 + 注册表（已完成） | `make -C sdk/common test` 编译通过；ARM GCC `-Werror` 干净 |
 | M1 ✅ | `host-buddy` + `osal/audio/aec` mock + `vb_ringbuf` | **已完成（2026-12-26）**：`make -C products/host-buddy test` 300 帧通过，零积压/0 帧算法时延断言、ERLE 91.5 dB（mock）、WAV 产物 |
-| M2 | wifi / ota / pm 三个状态机 | 每个状态至少一条正向 + 一条错误转移单测；故障注入后无死锁 |
+| M2（进行中） | wifi / ota / pm 三个状态机 | **WiFi 已完成（2026-12-26）**：契约取据 `sdk/common/docs/wifi_port_mapping.md`（先核对 XR872/BK7258 真实 API 再修订 `vb_wifi.h` v0.3.0）；`vb_wifi_sm` + `wifi_mock` + `tests/test_wifi_sm.c` 跑通扫描/连接/超时/退避封顶/抖动/手动断开/AP/事件去重。**`vb_ota_sm`、`vb_pm_sm` 待做** |
 | M3 | `vb_session` + `vb_pipe` | host 上跑通「唤醒→录音→上行→TTS 回放→AEC 参考 tee→打断→再听」全链路，输出会话日志 |
 | M4 | `bk-buddy` 薄 port | 真板最小闭环：OSAL 调度→Wi-Fi→音频 loopback/AEC→云端 ping→OTA A/B 回滚→深睡唤醒恢复 |
 

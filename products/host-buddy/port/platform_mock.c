@@ -1,16 +1,16 @@
-/* platform_mock.c — 组装 host mock 的 vb_platform_ops_t 并注册（wifi/net/pm/ota/cloud 暂为 NULL） */
+/* platform_mock.c — 组装 host mock 的 vb_platform_ops_t 并注册（net/pm/ota/cloud 暂为 NULL） */
 #include "host_buddy.h"
 #include <string.h>
 
 static const vb_platform_ops_t g_host_ops = {
     .osal = &vb_host_osal_ops,
-    .wifi = NULL,  /* M2 起补齐 */
-    .net = NULL,   /* M2/M3 补齐 */
+    .wifi = &vb_host_wifi_ops, /* M2：wifi mock 已接入 */
+    .net = NULL,               /* M3 补齐 */
     .audio = &vb_host_audio_ops,
     .aec = &vb_host_aec_ops,
-    .pm = NULL,    /* M2 补齐 */
-    .ota = NULL,   /* M2 补齐 */
-    .cloud = NULL  /* M3 补齐 */
+    .pm = NULL, /* M2 待补 */
+    .ota = NULL, /* M2 待补 */
+    .cloud = NULL /* M3 补齐 */
 };
 
 const vb_platform_ops_t *vb_host_platform_ops(void)

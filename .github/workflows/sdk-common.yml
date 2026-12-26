@@ -20,9 +20,9 @@ jobs:
       - name: sdk/common host tests
         run: make -C sdk/common test
 
-  host-buddy-m1:
+  host-buddy:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: host-buddy M1 mock pipeline
+      - name: host-buddy mock pipeline (M1 audio/AEC + M2 wifi_sm)
         run: make -C products/host-buddy test

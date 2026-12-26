@@ -61,10 +61,55 @@ typedef struct vb_host_room {
     uint32_t pos;
 } vb_host_room_t;
 
+#define VB_HOST_WIFI_MAX_AP 8
+
+typedef struct vb_host_wifi_ap {
+    char ssid[33];
+    uint8_t bssid[6];
+    uint8_t channel;
+    int8_t rssi;
+    vb_wifi_security_t security;
+} vb_host_wifi_ap_t;
+
+typedef struct vb_host_wifi {
+    bool inited;
+    void (*on_event)(void *ctx, vb_event_t ev, const void *data);
+    void *event_ctx;
+    vb_wifi_state_t state; /* mock 侧归一状态（仅供断言/诊断） */
+
+    /* 可注入返回值，零初始化即 VB_OK */
+    int scan_rc;
+    int connect_rc;
+    int disconnect_rc;
+    int start_ap_rc;
+    int stop_ap_rc;
+    int get_result_rc;
+
+    /* 调用记录 */
+    uint32_t init_calls;
+    uint32_t scan_calls;
+    uint32_t connect_calls;
+    uint32_t disconnect_calls;
+    uint32_t start_ap_calls;
+    uint32_t stop_ap_calls;
+    uint32_t get_result_calls;
+    char last_ssid[33];
+    char last_pass[65];
+    char last_ap_ssid[33];
+    uint32_t last_connect_timeout_ms;
+    bool last_auto_reconnect;
+
+    /* 脚本化扫描结果：测试直接填 aps/ap_count，再 emit_scan_done */
+    vb_host_wifi_ap_t aps[VB_HOST_WIFI_MAX_AP];
+    uint8_t ap_count;
+    bool scan_done; /* 是否已有可用扫描结果 */
+} vb_host_wifi_t;
+
 typedef struct vb_host_ctx {
     vb_host_osal_t osal;
     vb_host_audio_t audio;
     vb_host_aec_t aec;
+    vb_host_wifi_t wifi;
 } vb_host_ctx_t;
 
 /* 聚合 ops 与注册（mock 覆盖 osal/audio/aec；wifi/net/pm/ota/cloud 在 M1 为 NULL） */
@@ -90,5 +135,12 @@ void vb_host_aec_reset_metrics(vb_host_ctx_t *h);
 extern const vb_osal_ops_t vb_host_osal_ops;
 extern const vb_audio_ops_t vb_host_audio_ops;
 extern const vb_aec_ops_t vb_host_aec_ops;
+extern const vb_wifi_ops_t vb_host_wifi_ops;
+
+/* wifi mock：模拟驱动异步上报事件（由测试显式调用，驱动侧不会自动发） */
+void vb_host_wifi_emit(vb_host_ctx_t *h, vb_event_t ev, const vb_wifi_event_info_t *info);
+void vb_host_wifi_emit_connected(vb_host_ctx_t *h);
+void vb_host_wifi_emit_disconnected(vb_host_ctx_t *h, vb_wifi_reason_t reason);
+void vb_host_wifi_emit_scan_done(vb_host_ctx_t *h, vb_wifi_reason_t reason);
 
 #endif /* HOST_BUDDY_H */
