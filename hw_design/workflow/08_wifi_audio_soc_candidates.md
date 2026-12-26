@@ -248,3 +248,22 @@
 
 **待原厂书面确认清单**：① datasheet 是否含 AEC/降噪/唤醒章节；② 神经网络加速器 MACs/GOPS 与内存占用；③ 本地唤醒词数量、误唤醒率（次/天）、唤醒时延、播放期间是否持续运行；④ AEC 是否提供本地算法库及 ERLE/双讲指标；⑤ 打断判定在端侧还是云侧、端到端时延。
 
+
+### 8.5 AB6003G 官方 SDK 完整度核实：闭源方案包，非公开开发生态
+
+**公开可得性结论**：截至 2026-12，**没有面向公众开放的 AB6003G SDK 代码仓库或完整 API 文档**。与 ESP-IDF（GitHub 全开源）、Armino（`bk_avdk_smp` / `bk_solution_ai` 公开）、Ameba（公开 SDK）不同，AB6003G 属于「联系原厂/代理获取方案包」的闭源 Turnkey 模式，这对 `sdk/` 跨平台抽象与自主移植影响很大。
+
+| 维度 | 核实结果 | 证据来源 |
+|---|---|---|
+| SDK 分发 | 官网 Wiki《第一次使用指南》写「获取最新的 SDK 软件开发包」，**无公开下载链接**；开发板与 xlink 小板均需「联系我司业务或代理商获取」 | 蓝讯官网 Wiki `help:guide:first:第一次使用指南` |
+| 公开仓库 | Gitee `bluetrum/bluetrum_sdk` 与 `bluetrum-sdk.readthedocs.io` 是 **AB32VG1 等蓝牙音频线的 RT-Thread BSP**（文档指向 `ab32vg1-example`），不是 AB6003G Wi-Fi 线；GitHub/Gitee 未检索到 AB6003G 开源 SDK 或示例 | Gitee 仓库与 ReadTheDocs 目录 |
+| 文档访问 | 蓝讯 Wiki 首页 `doku.php?id=start` 返回「拒绝授权：您尚未登录」，仅工具页（IDE / Downloader / 第一次使用指南）可匿名访问；AB6003G 官网只有产品页与 datasheet PDF | `bluetrum.com/wiki` |
+| 工具链 | Code::Blocks + 私有 `rv32-toolchain`（v1.5.7–1.5.9）或 `riscv64-unknown-elf-gcc`；xmaker 生成 `res.bin` / `xcfg.bin`，与用户 `app.bin`、原厂固定 `header.bin` / `updater.bin` 打包成 `.dcf`；Downloader v3.6.1 烧录；串口 0 默认单线、终端无回显，需在 Downloader 中看日志 | 蓝讯 Wiki `sw_tool:ide:start` / `sw_tool:downloader`；第三方 SDK 构建笔记 |
+| 闭源边界 | 平台库与蓝牙/Wi-Fi 协议栈以静态库形式链接；Downloader 存在**加密狗授权**，`.xcfg.xm` 用 `keep` 字段保存产测参数与「算法授权码」；中断服务例程必须放 RAM 段（`IRQ in Flash` overflow） | Downloader 更新日志、Gitee `bluetrum_sdk` 注意事项、SDK 构建分析 |
+| 方案与算法 | 原厂提供 AI 玩具 Turnkey 方案（预设唤醒词 + 上云 ASR/TTS + 豆包/百度/通义），代理商打「免费方案开发」；**AEC/打断是否随 SDK 开放、能否自定义唤醒词与端侧算法，均无公开 API 文档或授权说明** | 蓝讯官网新闻、代理商页面 |
+
+**对 voice-buddy 的实际影响**：
+
+1. **开发难度分 6.00 偏乐观**。当前 6.00 是按「公开资料 + RT-Thread 体系」给的，但未计入「SDK 需商务获取 + 闭源静态库 + 加密狗/算法授权 + 无公开 API 文档」。若把 SDK 可得性纳入难度维度，AB6003G 的实际难度分应低于 6.00（与 RTL8726E 4.50 的询价/授权门槛更接近）；不过按当前权重难度仅占 5%，总分变化有限（最多约 −0.1），**不改变 7.92 的名义第一**。
+2. **不适合作为 `sdk/` 抽象的第一个打通平台**。voice-buddy 要求 OSAL/WiFi/voice 三层接口可自行实现并在 host/CI 回归；AB6003G 只能对接原厂封装 API、无法审计或修改协议栈与算法库，会形成对方案商的高度依赖。
+3. **可作为量产降本的第二阶段选项**：走「原厂/代理 Turnkey 方案 + 端侧应用层定制」，而非自主移植。立项前必须向代理/原厂书面确认 5 件事：① SDK 包版本与获取条件（是否签 NDA、是否需采购量承诺）；② Wi-Fi/BT/音频驱动 API 文档与可改范围；③ AEC/KWS 算法库是否提供、授权费与 ERLE/打断指标；④ 加密狗与产测/量产烧录授权方式；⑤ 是否支持自定义云端网关地址（对接 voice-buddy VPS 而非锁定厂商云）。
