@@ -107,11 +107,48 @@ __xip_rodata const static struct snd_card_board_config xradio_internal_codec_snd
 };
 #endif
 
+#if PRJCONF_I2S_NULL_SOUNDCARD_EN
+__xip_rodata const static struct snd_card_board_config xradio_i2s_null_snd_card = {
+	.card_num = SND_CARD_3,
+	.card_name = HAL_SND_CARD_NAME(XRADIO_CODEC_NULL_NAME, SND_CARD_SUFFIX),
+	.codec_link = XRADIO_CODEC_NULL,
+	.platform_link = XRADIO_PLATFORM_I2S,
+
+	.pa_switch_ctl = NULL,
+
+	.codec_sysclk_src = 0,
+	.codec_pllclk_src = 0,
+	.codec_pll_freq_in = 0,
+	.i2s_fmt = DAIFMT_CBS_CFS | DAIFMT_I2S | DAIFMT_NB_NF,
+};
+#endif
+
 const static struct snd_card_board_config *snd_cards_board_cfg[] = {
 #if PRJCONF_INTERNAL_SOUNDCARD_EN
 	&xradio_internal_codec_snd_card,
 #endif
+#if PRJCONF_I2S_NULL_SOUNDCARD_EN
+	&xradio_i2s_null_snd_card,
+#endif
 };
+
+/*
+ * Override the SDK's weak board_soundcard_init(): the SDK copy is built
+ * into the scratch tree's board.o with its own snapshot of prj_config.h,
+ * so registering the I2S platform here keeps the firmware self-contained
+ * and independent of when the SDK libraries were last built.
+ */
+HAL_Status board_soundcard_init(void)
+{
+#if PRJCONF_INTERNAL_SOUNDCARD_EN
+	HAL_SndCard_CodecRegisterInternal();
+#endif
+#if PRJCONF_PLATFORM_I2S_EN
+	HAL_SndCard_PlatformRegisterI2S();
+#endif
+	HAL_SndCard_Register();
+	return HAL_OK;
+}
 
 struct board_pinmux_info {
 	const GPIO_PinMuxParam *pinmux;

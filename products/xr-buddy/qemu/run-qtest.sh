@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Run the xr-buddy QEMU audio bring-up self-test (playback + capture) and
-# verify the raw DAC output contains the 1 kHz test tone.
+# Run the xr-buddy QEMU self-test: audio playback/capture, TIMER/WDG/GPIO/
+# I2C/ADC/RTC, SPI/PWM/I2S and SD block read/write, then verify the raw DAC
+# output contains the 1 kHz test tone. A 2 MiB raw SD image is created under
+# $OUT_DIR on first run and passed with -drive if=sd.
 #
 # Usage:
 #   bash run-qtest.sh
@@ -41,7 +43,11 @@ if [ ! -r "$FW_AXF" ];  then echo "Firmware not found: $FW_AXF" >&2; exit 2; fi
 mkdir -p "$OUT_DIR" || exit 2
 SPK="$OUT_DIR/spk.pcm"
 LOG="$OUT_DIR/qtest.log"
+SD_IMG="$OUT_DIR/sd.img"
 : > "$SPK"
+if [ ! -f "$SD_IMG" ]; then
+    dd if=/dev/zero of="$SD_IMG" bs=1024 count=2048 2>/dev/null || exit 2
+fi
 
 # Optionally add -icount shift=1,align=off,sleep=off for fully deterministic
 # instruction-driven timing; wall-clock mode is faster and passes reliably.
@@ -50,6 +56,7 @@ timeout "$RUN_TIMEOUT" "$QEMU_EXE" \
     -audiodev none,id=a \
     -global "xr872-soc.rom-file=$ROM_FILE" \
     -kernel "$FW_AXF" \
+    -drive "if=sd,file=$SD_IMG,format=raw" \
     -global xr872-codec.mic-tone=1000 \
     -global "xr872-codec.spk-file=$SPK" \
     ${EXTRA_QEMU_ARGS:-} \

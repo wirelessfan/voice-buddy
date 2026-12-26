@@ -26,11 +26,13 @@ if "%FW_AXF%"=="" (
 if "%OUT_DIR%"=="" set "OUT_DIR=%HERE%run"
 if not exist "%OUT_DIR%" mkdir "%OUT_DIR%"
 if exist "%OUT_DIR%\spk.pcm" del "%OUT_DIR%\spk.pcm"
+if not exist "%OUT_DIR%\sd.img" fsutil file createnew "%OUT_DIR%\sd.img" 2097152 >nul
 
-echo Running XR872 QEMU self-test (audio + TIMER/WDG/GPIO/I2C/ADC/RTC)...
+echo Running XR872 QEMU self-test (audio + TIMER/WDG/GPIO/I2C/ADC/RTC/SPI/PWM/I2S/SD)...
 "%QEMU_EXE%" -M xr872 -nographic -semihosting -audiodev none,id=a ^
     -global "xr872-soc.rom-file=%ROM_FILE%" ^
     -kernel "%FW_AXF%" ^
+    -drive "if=sd,file=%OUT_DIR%\sd.img,format=raw" ^
     -global xr872-codec.mic-tone=1000 ^
     -global "xr872-codec.spk-file=%OUT_DIR%\spk.pcm" ^
     %EXTRA_QEMU_ARGS% > "%OUT_DIR%\qtest.log" 2>&1

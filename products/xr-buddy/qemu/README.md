@@ -19,6 +19,10 @@ SDK 中 `HAL_GPIO_*` / `HAL_TIMER_*` / `HAL_WDG_*` / `HAL_I2C_*` / `HAL_ADC_*` /
 | **I2C0 / I2C1** | `0x40041C00` / `0x40042000` | 8 / 9 | Allwinner-TWI 式字节中断引擎：`IRQ_FLAG` W1C 与 ISR 自清零握手、START/RE_START/STOP、ACK/NACK、MemAddr 收发；内置虚拟寄存器从机（默认 7 位地址 `0x50`，属性 `slave-addr`、`ack-all`、`ptr-size`） |
 | **GPADC** | `0x40043000` | 19 | `CTRL.ADC_EN`(bit16)、`CALIB_EN`(bit17 自清)、通道选择、`DATA[ch]`（`0x80+4*ch`）、`DATA_STATUS`（W1C）；属性 `ch0`..`ch8`（默认 `ch8` VBAT=`0xB00`）可运行时 QMP `qom-set` 修改 |
 | **RTC** | `0x40041800` | SEC 13 / WDAY 14 | 日历时钟读写（自动清零访问/同步位，避免 ROM 自旋）、32.768 kHz 自由运行计数器（`FREERUN_CNT`）、秒闹钟与 IRQ |
+| **SPI0 / SPI1** | `0x40005000` / `0x40006000` | 6 / 7 | 主模式全双工、轮询与 GDMA 收发（`DMA_PERIPH_SPI0/1`）、虚拟 SPI Flash（JEDEC `RDID` 默认 `EF 40 17`，`flash-id` 可改）；属性 `port` / `loopback` / `flash-id`，`XR872_SPI_TRACE` 打印传输 |
+| **PWM** | `0x40042800` | 17 | 4 组 8 通道，周期/脉冲/捕获模式、分频与 PPR、输出周期 IRQ（PISR/PIER W1C）、`PLUSE_START` 自清、捕获锁存 CFLR/CRLR 与边沿状态；属性 `hosc-hz` / `apb-hz` |
+| **I2S / DAUDIO** | `0x40042C00` | 16 | 平台 I2S 驱动（`hal_i2s.c` + `snd_pcm`，`SND_CARD_3`）与 GDMA 握手；I2S/PCM 格式、`CTL.LOOP_EN` 回环、TX/RX FIFO 按采样时钟节拍驱动 DMA；属性 `pll-hz` / `sample-rate` |
+| **SD/MMC 主机（SDC0）** | `0x40002000` | 2 | 按 ROM SDXC 驱动寄存器契约建模：命令/响应（R1/R2/R3/R6/R7）、AHB FIFO 与 IDMA 描述符传输、块读写与多块 auto CMD12、SD 卡检测/时钟校准；QEMU `-drive if=sd,file=...,format=raw` 挂载 SD 卡镜像 |
 | PRCM / CCM / SYSCTL / Cache / eFuse | `0x40040000` / `0x40040400` 等 | — | 寄存器读回或状态位模拟（regbank） |
 
 未建模外设落在 `xr872.unimplemented` 区域（可用 `-d unimp` 观察访问）。
@@ -36,8 +40,13 @@ SDK 中 `HAL_GPIO_*` / `HAL_TIMER_*` / `HAL_WDG_*` / `HAL_I2C_*` / `HAL_ADC_*` /
    - `I2C0`：经 ROM `HAL_I2C_Master_Transmit_Mem_IT` / `Receive_Mem_IT` 对虚拟从机 `0x50` 地址 `0x20` 读写 16 字节一致
    - `GPADC`：`HAL_ADC_Conv_Polling` 轮询 VBAT 与 ch0，校验结果与 `GetValue` 一致
    - `RTC`：`GetFreeRunTime` 速率（约 25 ms ≈ 25000 µs）与年月日时分秒设置/读取一致
+4. **P1/P2 外设自检**（`fw/qtest_periph2.c`）：
+   - `SPI0/SPI1`：JEDEC `RDID` 读虚拟 Flash ID、轮询回环、DMA 发送与 DMA 回环
+   - `PWM`：1 kHz 周期输出 IRQ 计数、脉冲模式 `PLUSE_START` 自清、捕获周期/高低电平
+   - `I2S`：`SND_CARD_3`（I2S null codec）经 `audio_maneger_ioctl` 配置 + `snd_pcm_write/read` 回环（16 kHz、2ch、S32_LE、DMA 半/全满回调），校验 128 字节旋转一致
+   - `SD/MMC`：`HAL_SDC_Create/Init` + `mmc_card_create/rescan` 识别 `run/sd.img`（2 MiB），单块与 8 块写入/回读校验（IDMA + auto CMD12）
 
-失败位掩码（`qtest.h`）：`PLAY=0x1, RECORD=0x2, TONE=0x4(保留), TIMER=0x10, WDG=0x20, GPIO=0x40, I2C=0x80, ADC=0x100, RTC=0x200`。
+失败位掩码（`qtest.h`）：`PLAY=0x1, RECORD=0x2, TONE=0x4(保留), TIMER=0x10, WDG=0x20, GPIO=0x40, I2C=0x80, ADC=0x100, RTC=0x200, SPI=0x400, PWM=0x800, I2S=0x1000, SD=0x4000`。
 全部通过打印 `[qtest] passed (result 0x0)` 并以 `EXITCODE=0` 退出（失败时 semihosting 退出码为结果掩码，如 I2C 失败 `EXITCODE=128`）。
 
 ## 运行
@@ -74,7 +83,11 @@ bin\qemu-system-arm.exe -M xr872 -nographic -semihosting -audiodev none,id=a ^
 ## 常用调试与注入参数
 
 - `-d unimp,int`：打印未实现 MMIO 访问与中断事件
-- 环境变量：`XR872_TRACE`（DMA）、`XR872_IRQ_TRACE`、`XR872_CODEC_TRACE`、`XR872_I2C_TRACE`（I2C 状态/握手时间戳）
+- 环境变量：`XR872_TRACE`（DMA）、`XR872_IRQ_TRACE`、`XR872_CODEC_TRACE`、`XR872_I2C_TRACE`（I2C 状态/握手时间戳）、`XR872_SPI_TRACE`（SPI 传输）
+- SPI 参数：`-global xr872-spi.flash-id=0xEF4017 -global xr872-spi.loopback=true`（对 SPI0/SPI1 均生效；实例路径 `/machine/soc/spi[0]`、`/machine/soc/spi[1]`）
+- PWM 参数：`-global xr872-pwm.hosc-hz=24000000 -global xr872-pwm.apb-hz=80000000`
+- I2S 参数：`-global xr872-i2s.pll-hz=24576000 -global xr872-i2s.sample-rate=0`（`sample-rate=0` 表示按 HAL 配置的采样率节拍）
+- SD 卡镜像：`-drive if=sd,file=run/sd.img,format=raw`（不挂载时卡检测为未插入，`mmc_rescan` 会失败）
 - I2C 从机参数（`i2c0` 与 `i2c1` 共用类型属性）：
   - `-global xr872-i2c.slave-addr=0x50`：虚拟从机 7 位地址
   - `-global xr872-i2c.ptr-size=1`：寄存器指针宽度（0=纯数据流，1=8 位寄存器地址，2=16 位）
@@ -93,10 +106,11 @@ bin\qemu-system-arm.exe -M xr872 -nographic -semihosting -audiodev none,id=a ^
 
 | 优先级 | 外设（基址 / IRQ） | HAL 位置 | 工作量与收益评估 |
 | --- | --- | --- | --- |
-| P1 | **SPI0/SPI1**（`0x40005000` / `0x40006000`，IRQ 6 / 7） | `hal_spi.c` 源码链接（非 ROM） | 中：C 源码可读，状态机清晰；外接 SPI Flash/屏幕/传感器驱动可并行验证。建议参考 I2C 做 `qemu_irq` + 虚拟 SPI 从机回环 |
-| P1 | **PWM**（`0x40042800`，PWM_ECT IRQ 17） | `hal_pwm.c` 源码链接 | 中低：通道占空比/周期寄存器 + 周期中断定时器（复用 `xr872_timer` 模式）；马达、蜂鸣器、背光、呼吸灯驱动受益 |
-| P2 | **I2S / DMIC**（`0x40042C00` IRQ 16 / DMIC IRQ 21） | 部分 ROM、部分库 | 中高：若走内置 Codec 语音链路收益有限；外接数字麦/Codec 方案需要建模帧同步与 DMA 握手 |
-| P2 | **SD/MMC**（SDC0 IRQ 2） | `hal_sdmmc` / 库 | 中高：SD 协议状态机复杂，但 QEMU 已有通用 `sdhci` / `sd` 框架可裁剪移植；无 SD 存储需求可延后 |
+| ~~P1~~ 已完成 | **SPI0/SPI1**（`0x40005000` / `0x40006000`，IRQ 6 / 7） | `hal_spi.c` 源码链接（非 ROM） | 已建模：轮询/DMA 全双工 + 虚拟 Flash（`xr872_spi.c`） |
+| ~~P1~~ 已完成 | **PWM**（`0x40042800`，PWM_ECT IRQ 17） | `hal_pwm.c` 源码链接 | 已建模：8 通道周期/脉冲/捕获 + 输出/捕获 IRQ（`xr872_pwm.c`） |
+| ~~P2~~ 已完成 | **I2S**（`0x40042C00` IRQ 16） | `hal_i2s.c` + `snd_pcm` | 已建模：I2S 平台驱动 + GDMA 握手 + 回环（`xr872_i2s.c`）；**注意 XR872 无 DMIC**（见下） |
+| ~~P2~~ 已完成 | **SD/MMC**（SDC0 `0x40002000` IRQ 2） | ROM `sdmmc` / `hal_sdhost.c` | 已建模：命令/响应、AHB FIFO、IDMA 描述符、多块 + auto CMD12，复用 QEMU `sd` 卡（`xr872_sdhost.c`） |
+| 不适用 | **DMIC**（`0x40042400` IRQ 21） | 仅 XR871（`__CONFIG_CHIP_ARCH_VER == 1`） | 核对 SDK `chip.h`/`hal_dmic.c` 后确认 XR872 无 DMIC（无 `DMIC_BASE`、无 IRQ 21，`hal_dmic.c` 仅 ARCH_VER 1 编译）；XR872 数字麦走 I2S 或内置 Codec ADC，故不为 XR872 建模 |
 | P3 | **WDT 复位重启链、PM 睡眠唤醒、PRCM 时钟门控精确语义** | ROM | 中：目前复位走 QEMU `qemu_system_reset_request`（会回到 `0x00201000`），深度睡眠/唤醒源协同需结合 PM 驱动专项验证 |
 | 长期限制 | **WIFIC / WiFi 射频、AEC 真实声学效果、模拟 Codec 前端** | 闭源库 + 硬件 | QEMU 不模拟 2.4 GHz RF/基带；网络协议栈可用 tap/slirp 或虚拟网卡扩展但无法验证射频指标；真板验证不可替代 |
 

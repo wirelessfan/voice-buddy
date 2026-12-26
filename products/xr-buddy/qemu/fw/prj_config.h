@@ -64,6 +64,9 @@
 /* AC107 sound card enable/disable */
 #define PRJCONF_AC107_SOUNDCARD_EN      0
 
+/* I2S null sound card (SND_CARD_3): exercises the I2S platform driver */
+#define PRJCONF_I2S_NULL_SOUNDCARD_EN   1
+
 /* console enable/disable: the test is the only user of the UART */
 #define PRJCONF_CONSOLE_EN              0
 
