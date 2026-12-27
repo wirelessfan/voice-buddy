@@ -1,0 +1,301 @@
+{
+  "project": "voice-buddy-xr872-v2",
+  "revision": "V2.0-EVT",
+  "generated_date": "2026-12-27",
+  "source_of_truth": "KiCad 10.0.9",
+  "status": "REVIEW_ONLY",
+  "file_count": 58,
+  "total_bytes": 9605100,
+  "files": [
+    {
+      "path": ".gitignore",
+      "bytes": 386,
+      "sha256": "13346a3871145e1b93ec864aa66f797f4b6e00a113aa25b8d6543912721c5534"
+    },
+    {
+      "path": "bringup.md",
+      "bytes": 7508,
+      "sha256": "bb6bc507f6fd431c54239d81be93decf9fcec11c60273ae3bf7d02b240e7438e"
+    },
+    {
+      "path": "design/voice-buddy-xr872-v2/01_power_reset.kicad_sch",
+      "bytes": 81023,
+      "sha256": "e46af85b1a8e3c396ce9222c15aba02004d7de2e6127d4f637c2e6384d7806e4"
+    },
+    {
+      "path": "design/voice-buddy-xr872-v2/02_soc_flash_rf.kicad_sch",
+      "bytes": 93718,
+      "sha256": "7945dbe7cb84c93a5e274c3233664d381a7c9e34171abe19ec52c5493ec7635d"
+    },
+    {
+      "path": "design/voice-buddy-xr872-v2/03_audio_aec.kicad_sch",
+      "bytes": 88233,
+      "sha256": "2ef12b4d3fa37903f82c03cd39dbc047c1188e2b83f90242367c7e6ea2397671"
+    },
+    {
+      "path": "design/voice-buddy-xr872-v2/04_debug_ui_exp.kicad_sch",
+      "bytes": 55403,
+      "sha256": "55d8adaedfcc98f666010ab9fb4b8b1259a4ba56f029faeff5f2c365fd63ebf8"
+    },
+    {
+      "path": "design/voice-buddy-xr872-v2/fp-lib-table",
+      "bytes": 170,
+      "sha256": "dc306828ba1c09eadeaf0565c0f252b26833e6ff269ec19bad51ec4e0b77ab0b"
+    },
+    {
+      "path": "design/voice-buddy-xr872-v2/libs/glm_xr872.kicad_sym",
+      "bytes": 13575,
+      "sha256": "4f6932d79ebef8c938056ed14c6fbb762afb842ae0c00fc1be66555b823a46b7"
+    },
+    {
+      "path": "design/voice-buddy-xr872-v2/libs/glm_xr872.pretty/XR872AT_QFN-52-1EP_6x6mm_P0.4mm_EP4.5x4.5mm.kicad_mod",
+      "bytes": 16907,
+      "sha256": "913000fa1c27069968ffd5b61a4ef987be7faf0ff0b419f019281cec7683796f"
+    },
+    {
+      "path": "design/voice-buddy-xr872-v2/sym-lib-table",
+      "bytes": 171,
+      "sha256": "214af36b7fa92ce782984d062520bcbe56c539ad332d7b61a37631c173d32532"
+    },
+    {
+      "path": "design/voice-buddy-xr872-v2/voice-buddy-xr872-v2.kicad_pcb",
+      "bytes": 1195433,
+      "sha256": "36e0a622a7f5991b26599b1ef5b68e8c5a8eb16cdb34427babf27edcbf3a3af4"
+    },
+    {
+      "path": "design/voice-buddy-xr872-v2/voice-buddy-xr872-v2.kicad_pro",
+      "bytes": 20190,
+      "sha256": "489a5b577b85b94a3c6d37c934f76c9dc9f73f32df6be79deb629f363e6bc910"
+    },
+    {
+      "path": "design/voice-buddy-xr872-v2/voice-buddy-xr872-v2.kicad_sch",
+      "bytes": 5269,
+      "sha256": "d50c566be415f90bcbf826230683a3f36af7ca0028abc3ad1d0080022f71eec4"
+    },
+    {
+      "path": "manufacturing.md",
+      "bytes": 4597,
+      "sha256": "9fa46fed637c410311a4556bf9833f73ab56447d7aa7d5d574c370a62ad1a14f"
+    },
+    {
+      "path": "mechanical.md",
+      "bytes": 4518,
+      "sha256": "abafbe70857bb8f4575e64abb017563fc40240873b1f9fb82ba0bffcbad7b869"
+    },
+    {
+      "path": "output/fab_review/bom_jlcpcb.csv",
+      "bytes": 6088,
+      "sha256": "cbdac76829a99ddd4b219e2fdb80e3b442766b0f002ea024454d2fd55936059c"
+    },
+    {
+      "path": "output/fab_review/bom_prod_delta.csv",
+      "bytes": 1662,
+      "sha256": "518a2013a544603f8bd73f65a8255d415591491271209b0a1090c44730364b3c"
+    },
+    {
+      "path": "output/fab_review/cpl_jlcpcb.csv",
+      "bytes": 4462,
+      "sha256": "451682862b524df9e177e1c570064c387ab8ff3021b069e4e0ea4d95d8601c7c"
+    },
+    {
+      "path": "output/fab_review/gerbers.zip",
+      "bytes": 193463,
+      "sha256": "67537770fba94d756f9ff5d9f3559af1ee714b125b2358ddf1578824cbe8dbe4"
+    },
+    {
+      "path": "output/fab_review/NOT_RELEASED.txt",
+      "bytes": 952,
+      "sha256": "aa314a74fbfb2df79f3a6ccb09e14d341861dfe4856fd5301fb340bcacad33f8"
+    },
+    {
+      "path": "output/review/pcb_4layer_copper.png",
+      "bytes": 469652,
+      "sha256": "34aa37377f45af944f3513fc49f90049e237da8fe61a933d44be7b7f9da0e162"
+    },
+    {
+      "path": "output/review/pcb_bottom_3d.png",
+      "bytes": 217659,
+      "sha256": "c831829bba94c37da08aeeb4886ad90393bfec4304773e381821e8ebb485e615"
+    },
+    {
+      "path": "output/review/pcb_floorplan.png",
+      "bytes": 270009,
+      "sha256": "fae330c8c54b80af6fe89d2fea40161ab431be7c65e5fe106aa6a950150041a8"
+    },
+    {
+      "path": "output/review/pcb_top_3d.png",
+      "bytes": 419021,
+      "sha256": "c7aa8db04d2444f468ac116e56fa5c90b13500a65417b08e6090c576985ec312"
+    },
+    {
+      "path": "output/review/sch_page_1.png",
+      "bytes": 227875,
+      "sha256": "e3ceb86d3c2477bd3e7685354cdec88b8a547b90612d0847d446de182668017b"
+    },
+    {
+      "path": "output/review/sch_page_2.png",
+      "bytes": 229924,
+      "sha256": "0b75d46e69b944b66a626254d62a39d437a1ddbc35292cf77d1910fb99d8299d"
+    },
+    {
+      "path": "output/review/sch_page_3.png",
+      "bytes": 328399,
+      "sha256": "52f862fa81764a50e6cb9069fdf32833d38b97c9e726844f9239baaa3fa559b1"
+    },
+    {
+      "path": "output/review/sch_page_4.png",
+      "bytes": 246122,
+      "sha256": "b7ad0b0c2128f91035713491592b565e37891c6cbca81f3b197bd728ebd30491"
+    },
+    {
+      "path": "output/review/sch_page_5.png",
+      "bytes": 201398,
+      "sha256": "5d16bb4b562e11150f2755db9310b5e90aab29b54e3c85bc756d872fe36d1511"
+    },
+    {
+      "path": "output/review/schematic.pdf",
+      "bytes": 395438,
+      "sha256": "3f731a0e0aec8b07c318e1b878e099ec324ed072bcaa6bb7d7e4e44307b31413"
+    },
+    {
+      "path": "output/voice-buddy-xr872-v2-kicad.zip",
+      "bytes": 4300536,
+      "sha256": "8e6a735b2ebe5c6a96aea6226a1bee8223f4a421ef74203fb28a8e7ae2d56070"
+    },
+    {
+      "path": "README.md",
+      "bytes": 7450,
+      "sha256": "29101a8074c4b103b3baf9c6b2003029871ef82f437efe88a97b112e94c9e44b"
+    },
+    {
+      "path": "release_status.json",
+      "bytes": 3044,
+      "sha256": "00384444a9dd7e968144e49b266fc4d9d6d63169b2e05ed0848fd7b823382445"
+    },
+    {
+      "path": "report.md",
+      "bytes": 12373,
+      "sha256": "a3d5248e2b986427771632df3e8bf78af96ad8c6eeefb83bdbb4f867cfb92270"
+    },
+    {
+      "path": "work/bom/bom_jlcpcb.csv",
+      "bytes": 6088,
+      "sha256": "cbdac76829a99ddd4b219e2fdb80e3b442766b0f002ea024454d2fd55936059c"
+    },
+    {
+      "path": "work/bom/bom_prod_delta.csv",
+      "bytes": 1662,
+      "sha256": "518a2013a544603f8bd73f65a8255d415591491271209b0a1090c44730364b3c"
+    },
+    {
+      "path": "work/bom/cpl_jlcpcb.csv",
+      "bytes": 4462,
+      "sha256": "451682862b524df9e177e1c570064c387ab8ff3021b069e4e0ea4d95d8601c7c"
+    },
+    {
+      "path": "work/bom/lcsc_snapshot_2026-12-27.json",
+      "bytes": 6566,
+      "sha256": "ae29fdd73095d17177f3b834f0b6c6e4ff5fecd080939f14e297b5a062a9fec6"
+    },
+    {
+      "path": "work/checks/drc.rpt",
+      "bytes": 625,
+      "sha256": "8176cf4b91bf0f04d98934d6b490f0d522a529c5eb7e1010e52e892707e3bb61"
+    },
+    {
+      "path": "work/checks/erc.rpt",
+      "bytes": 569,
+      "sha256": "8a078f3de3aa136f5c07fad8bec7225ee72ac3b2bf1a66c0f5627590ee54c4ab"
+    },
+    {
+      "path": "work/checks/kicad_happy_audit.json",
+      "bytes": 1474,
+      "sha256": "7d202acb5b665573e1ac4ccf3110e2b0538ca0b10d6e2e172bfcc371da85de67"
+    },
+    {
+      "path": "work/checks/metrics_report.json",
+      "bytes": 7827,
+      "sha256": "3fd516490f8a9bddda8027a7a6ce08eb4b8f66a39fa080ab6d704f731c388367"
+    },
+    {
+      "path": "work/checks/parity_report.json",
+      "bytes": 216,
+      "sha256": "e018d3390b1d2f0e06584d65bb0579ecd899726280f4fb0fd895a77fda10d7a3"
+    },
+    {
+      "path": "work/checks/schematic.net",
+      "bytes": 162769,
+      "sha256": "0d2cf52dac424dc0a25564e5aa0596d8070a13e4a1b0eba74d139f46d0d19819"
+    },
+    {
+      "path": "work/checks/verify_summary.json",
+      "bytes": 1280,
+      "sha256": "ee19d3956838d1e17036eeb600bdf57b951a7d4ca44ab764b1d61b32ee472d5a"
+    },
+    {
+      "path": "work/checks/zip_reopen_report.json",
+      "bytes": 851,
+      "sha256": "04fbc741243cc0181a0b623f6615d9c469a5e5c26871a107baa70704de25ce34"
+    },
+    {
+      "path": "work/design_tables/checklist_compliance.csv",
+      "bytes": 2534,
+      "sha256": "eaea220cbc233430cdb004d1a90dd60498df85c090c57880183faae0b0988ddf"
+    },
+    {
+      "path": "work/design_tables/layout_plan.json",
+      "bytes": 6014,
+      "sha256": "a6f01ea3f1d4af3c57a3f6a6e85a64be55dcd050c28262db13e95594867fb580"
+    },
+    {
+      "path": "work/design_tables/physical_connections.csv",
+      "bytes": 27404,
+      "sha256": "cb79b4c5df26011cec5276db0103e034ebaf36e0c7a11aec969f191f2a8df794"
+    },
+    {
+      "path": "work/design_tables/pin_assignments.csv",
+      "bytes": 3110,
+      "sha256": "49eca2c471dc00f335e55e089fc0942b433c592853242e8d219fabfba086d57f"
+    },
+    {
+      "path": "work/design_tables/power_tree.csv",
+      "bytes": 1030,
+      "sha256": "c6cb671083c02956a2d2c4b07c06b9bbc9ec5593654ff4d81b2de25717a2e48f"
+    },
+    {
+      "path": "work/design_tables/spec_summary.json",
+      "bytes": 853,
+      "sha256": "e960a5f260de3450b002ad652df25d6df29f3384f98eec563679447c74e50fd5"
+    },
+    {
+      "path": "work/scripts/build_pcb.py",
+      "bytes": 78463,
+      "sha256": "4866030edbaaf97b1f45a557f2c00f59fbf876d4628e4ed0303e2b426567c99e"
+    },
+    {
+      "path": "work/scripts/design_spec.py",
+      "bytes": 40922,
+      "sha256": "0fc98324aee02745948c8f4c7569d6299b6be97b5c6c25656d215aa55636d26b"
+    },
+    {
+      "path": "work/scripts/export_and_render.py",
+      "bytes": 24159,
+      "sha256": "f8a4e43957039934cd45098423e7622216cda253fea7cc480808ed118e1e0e2f"
+    },
+    {
+      "path": "work/scripts/gen_schematic.py",
+      "bytes": 59735,
+      "sha256": "28bb33d899492bbad289006e53c21fa6e2352382286e25e0a1801f2e8189675c"
+    },
+    {
+      "path": "work/scripts/gen_spec_and_libs.py",
+      "bytes": 17039,
+      "sha256": "f6140b42ce0255afb7fd6a3058ec8ebe01aedc16a565c0d61b6914af3485dfea"
+    },
+    {
+      "path": "work/scripts/verify_all.py",
+      "bytes": 26820,
+      "sha256": "f732d9cca2611ccbe9a9ae9d51329561154c35b4234da5e91164d734f2279842"
+    }
+  ]
+}

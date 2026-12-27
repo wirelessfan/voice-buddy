@@ -1,0 +1,56 @@
+{
+  "project": "voice-buddy-xr872-v2",
+  "revision": "V2.0-EVT",
+  "date": "2026-12-27",
+  "source_of_truth": "KiCad 10.0.9 (design/voice-buddy-xr872-v2/voice-buddy-xr872-v2.kicad_pro)",
+  "status": "REVIEW_ONLY",
+  "manufacturing_released": false,
+  "mass_production_released": false,
+  "passed_static_gates": {
+    "kicad_erc": true,
+    "kicad_erc_errors": 0,
+    "kicad_erc_warnings": 0,
+    "kicad_drc_with_schematic_parity": true,
+    "kicad_drc_violations": 0,
+    "kicad_drc_unconnected_pads": 0,
+    "kicad_drc_footprint_parity_errors": 0,
+    "three_way_pin_parity": true,
+    "electrical_pins_verified": 243,
+    "mechanical_fiducial_items_verified": 7,
+    "pin_parity_mismatches": 0,
+    "p0_p1_geometric_metrics": true,
+    "epad_thermal_vias_4x4": 16,
+    "l2_signal_tracks": 0,
+    "l3_signal_tracks": 0,
+    "mic_and_aec_top_layer_only": true,
+    "jlc04161h_3313_stackup_embedded": true,
+    "l3_rf_keepout_zone_present": true,
+    "bom_lcsc_c_code_coverage_pct": 100.0,
+    "gerber_drill_files_non_empty": 14,
+    "self_contained_zip_clean_reopen_erc_drc": true
+  },
+  "third_party_audit_disposition": {
+    "tool": "hw_design/skills/community/kicad-happy",
+    "pcb_errors": 0,
+    "pcb_warnings": 21,
+    "pcb_warning_disposition": "20x CC-002 (0.15 mm signal trace vs 0.20 mm generic threshold; >=1.67x JLCPCB 4L 0.09 mm capability; 0 power nets flagged) + 1x TE-001 (12 test points covering all power rails & audio/AEC test nodes).",
+    "schematic_errors": 2,
+    "schematic_warnings": 5,
+    "schematic_disposition": "DS-001/SS-001 are schema-path differences (MPN/LCSC stored in work/bom/bom_jlcpcb.csv with 43/43 coverage; vendor docs in hw_design/XR872_offical/). PU-001 on LED_STAT/LINE_PHYS21 and RS-001 on VBAT_IN are heuristic false positives; PU-001 on TWI_SCL/TWI_SDA noted in bringup.md & report.md (enable internal or external module pull-ups)."
+  },
+  "blocking_release_gates": [
+    "JLCPCB factory EQ confirmation of 4-layer JLC04161H-3313 stackup and 50-ohm CPWG impedance width on F.Cu",
+    "JLCPCB factory DFM/EQ confirmation of 0.20 mm drill / 0.45 mm pad annular ring and 4x4 EPAD thermal via tenting/plugging",
+    "User-consigned bare XR872AT QFN52 lot/MSL/bake/attrition confirmation",
+    "EVT first-article physical bring-up sign-off"
+  ],
+  "sample_validation_required": [
+    "U1 XR872AT thermal rise and EPAD solder void X-Ray under continuous Wi-Fi TX + PA load",
+    "Power rail ripple & transient droop (VBAT, VDDIO_3V3, VDD_ANA_1V8, VDD_DIG_1V1, AVDD_2V8)",
+    "40 MHz non-whitelist crystal (Y1) startup margin, frequency trim (C12/C13 DNP), and SDK SDD calibration",
+    "W25Q64JVSSIQ 80 MHz QSPI signal integrity, JEDEC/QE config, and power-loss OTA recovery",
+    "Analog electret MIC noise floor, PAM8302A 8-ohm THD+N, 2nd-order AEC LPF ERLE, and double-talk barge-in",
+    "2.4 GHz RF conducted EVM/sensitivity/spectrum mask via J3 U.FL, Pi-match tuning (C15/C16 DNP), and OTA/TRP",
+    "Full system power consumption & battery life estimation (not validated by static EDA)"
+  ]
+}

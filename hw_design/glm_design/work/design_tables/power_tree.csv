@@ -1,0 +1,8 @@
+rail,source,nominal_v,max_ma,trace_mm,return_plane,notes
+VBAT_IN,J1 Pin 1 (External 3.6-4.2V current-limited PSU),3.6-4.2V,850,0.6,L2 GND,Protected by D3 SMBJ5.0A TVS; series jumper R1 0R for current profiling
+VBAT,Via R1 (0R) -> U1 Pin 51 & FB1,3.6-4.2V,850,0.6,L2 GND + L3 VBAT pour,C1 10uF + C2 1uF near U1 Pin 51; feeds FB1 -> VBAT_PA
+VBAT_PA,"FB1 (BLM18PG121SN1D, 2.0A, 0.05ohm) -> U3 Pin 6",3.6-4.2V,600,0.6,L2 GND,Isolated PA supply; C21 10uF + C22 1uF at U3 Pin 6
+VDDIO_3V3,U1 Pin 49 VDD_EXT (internal 3.3V LDO),3.3V,200,0.45,L2 GND,"Ties U1 Pin 49 VDD_EXT, U1 Pin 36 VDD_IO, U2 Flash Pin 8, pull-ups, J6/J7 ref"
+VDD_ANA_1V8,U1 Pin 50 VDD_ANA (internal 1.8V LDO),1.8V,350,0.45,L2 GND,Ties U1 Pin 50 VDD_ANA and U1 Pin 37 VDD_PSM; C3/C7 1uF near pins
+VDD_DIG_1V1,U1 Pin 48 VDD_DIG (internal 1.1V core LDO),1.1V,150,0.25,L2 GND,Local core decoupling C5 1uF immediately at U1 Pin 48
+AVDD_2V8,U1 Pin 26 AVDD (internal Codec LDO),2.8V,20,0.38,L2 AGND island,Feeds C8 1uF + MIC bias R10/R11; referenced strictly to AGND

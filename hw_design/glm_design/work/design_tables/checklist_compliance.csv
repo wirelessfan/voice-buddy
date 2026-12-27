@@ -1,0 +1,13 @@
+id,official_source,requirement,v2_implementation,status
+SCH-PWR-01,XR872_SCH&PCB_Checklist.xls (Power),VBAT 3.0-5.5V -> VDD_IO tied to VDD_EXT (3.3V); VDD_PSM tied to VDD_ANA (1.8V),Implemented (3.6-4.2V EVT),PASS
+SCH-PWR-02,XR872_SCH&PCB_Checklist.xls (Decap),1uF on VBAT/VDD_ANA/VDD_EXT/VDD_DIG/VDD_IO/VDD_PSM/AVDD; 470nF on VRA1/VRA2,"C2-C8 1uF, C9-C10 470nF placed adjacent to pins",PASS
+SCH-BOOT-01,XR872_Datasheet.pdf Table 3-5 p.37,CHIP_PWD pull-up to VBAT + RC reset; PA23 must NOT be HIGH on power-up/reset,R3 100k + C11 100nF + SW1; PA23 R4 10k PD; AMP_EN moved to PA15,PASS
+SCH-XTAL-01,XR872_Application_Guide.pdf p.11-13,40MHz +/-10ppm crystal; XTAL1+XTAL2 < 400mil; adjacent GND shield,Y1 40MHz 12pF 10ppm; routed < 8mm on Top over unbroken L2 GND + via guard; ESR/SDD pending sample,PASS_WITH_GATE
+SCH-FLASH-01,XR872_SPI_Nor_Flash_Support_List.xls,Qualified SPI0 Flash >= 8Mbit; reserve boot recovery without long stubs,U2 W25Q64JVSSIQ (C179171) < 15mm from U1; local J2 boot header stub < 8mm,PASS
+SCH-AUD-01,XR872_Application_Guide.pdf p.15-19,AGND > 25mil single-point 0R bridge; MIC diff AC-coupled; PA SHDN# OFF at boot; LINEIN 2nd-order LPF,R2 0R bridge; C19/C20 paired MIC; U3 PAM8302A R14 100k PD; FB1 BLM18PG121SN1D 2A; C25/C26->GND; 2nd-order LPF + R20/R21 vs R22/R23 DNP swap,PASS
+SCH-RF-01,"XR872_Application_Guide.pdf p.14,29","50ohm RF path, Pi-match close to ANT, U.FL test port",C15(DNP)/R9(0R)/C16(DNP) -> J3 Hirose U.FL C88374; L3 voided under RF; factory EQ pending,PASS_WITH_GATE
+PCB-EP-01,XR872_SCH&PCB_Checklist.xls (PCB),"QFN52 EPAD >= 0.25mm to pads, stencil 40-60% inward >=0.20mm, 4x4 thermal vias","Footprint ready (EP 4.5x4.5mm, paste 45.6%/0.22mm inset); 4x4 GND vias pending PCB layout",PENDING_PCB
+PCB-PWR-01,XR872_Application_Guide.pdf p.30,"VBAT >= 20mil, VDD_EXT/VDD_ANA/VDD_IO > 15mil, AVDD >= 15mil, VDD_DIG >= 10mil, AGND > 25mil",Target netclass widths configured in .kicad_pro; routing pending PCB layout,PENDING_PCB
+PCB-PLANE-01,XR872_SCH&PCB_Checklist.xls (PCB),"Continuous adjacent GND reference under XTAL, RF, Flash, and Audio",L2 solid GND + AGND island pending PCB layout,PENDING_PCB
+PCB-AUD-01,XR872_SCH&PCB_Checklist.xls (PCB),"MIC and LINEIN differential pairs co-planar, shielded, zero U-turn AEC loop",Co-planar F.Cu pairs pending PCB layout,PENDING_PCB
+PCB-FAB-01,XR872_SCH&PCB_Checklist.xls (End),"Fiducials, version silkscreen, zero DRC/unconnected/islands, factory stackup EQ","FID1-FID3 in schematic; PCB layout, DRC & factory EQ pending",PENDING_PCB

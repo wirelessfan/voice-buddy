@@ -1,0 +1,10 @@
+{
+  "passed": true,
+  "total_electrical_pins": 243,
+  "mechanical_fiducial_items": 7,
+  "csv_total_rows": 250,
+  "sch_netlist_pins": 243,
+  "pcb_unique_pins": 243,
+  "mismatch_count": 0,
+  "mismatches": []
+}

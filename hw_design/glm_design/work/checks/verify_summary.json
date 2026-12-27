@@ -1,0 +1,34 @@
+{
+  "overall_passed": true,
+  "erc": {
+    "passed": true,
+    "exit_code": 0,
+    "errors": 0,
+    "warnings": 0,
+    "report": "E:\\code\\aec\\voice-buddy\\hw_design\\glm_design\\work\\checks\\erc.rpt",
+    "stdout": "\u53d1\u73b0 0 \u6761\u8fdd\u89c4\u9879\n\u5df2\u5c06 ERC \u62a5\u544a\u4fdd\u5b58\u5230\u6587\u4ef6 E:/code/aec/voice-buddy/hw_design/glm_design/work/checks/erc.rpt",
+    "stderr": ""
+  },
+  "drc": {
+    "passed": true,
+    "exit_code": 0,
+    "violations": 0,
+    "unconnected_pads": 0,
+    "footprint_parity_errors": 0,
+    "report": "E:\\code\\aec\\voice-buddy\\hw_design\\glm_design\\work\\checks\\drc.rpt",
+    "stdout": "\u53d1\u73b0 0 \u6761\u8fdd\u89c4\u9879\n\u53d1\u73b0 0 \u4e2a\u672a\u8fde\u63a5\u7684\u9879\u76ee\n\u53d1\u73b0 0 \u4e2a\u539f\u7406\u56fe\u4e00\u81f4\u6027\u95ee\u9898\n\u4fdd\u5b58 DRC \u62a5\u544a\u5230 E:/code/aec/voice-buddy/hw_design/glm_design/work/checks/drc.rpt"
+  },
+  "parity": {
+    "passed": true,
+    "total_electrical_pins": 243,
+    "mechanical_fiducial_items": 7,
+    "csv_total_rows": 250,
+    "sch_netlist_pins": 243,
+    "pcb_unique_pins": 243,
+    "mismatch_count": 0,
+    "mismatches": []
+  },
+  "metrics_passed": true,
+  "fab_pack_passed": true,
+  "zip_reopen_passed": true
+}

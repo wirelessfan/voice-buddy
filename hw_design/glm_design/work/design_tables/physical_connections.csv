@@ -1,0 +1,251 @@
+ref,value,lcsc,sheet,pin,net,dnp,variant,mount,role
+J1,PWR_3V6_4V2,C124375,01_power_reset,1,VBAT_IN,False,CORE,THT,External current-limited 3.6-4.2V regulated supply; NO 5V USB
+J1,PWR_3V6_4V2,C124375,01_power_reset,2,GND,False,CORE,THT,External current-limited 3.6-4.2V regulated supply; NO 5V USB
+D3,SMBJ5.0A,C357965,01_power_reset,1,VBAT_IN,False,CORE,SMT,"5.0V unidirectional TVS (K=VBAT_IN, A=GND; surge/ESD only, Vc=9.2V)"
+D3,SMBJ5.0A,C357965,01_power_reset,2,GND,False,CORE,SMT,"5.0V unidirectional TVS (K=VBAT_IN, A=GND; surge/ESD only, Vc=9.2V)"
+R1,0R_IMEAS,C17168,01_power_reset,1,VBAT_IN,False,DBG,SMT,Current measurement 0R jumper (remove to measure active/sleep current)
+R1,0R_IMEAS,C17168,01_power_reset,2,VBAT,False,DBG,SMT,Current measurement 0R jumper (remove to measure active/sleep current)
+C1,10uF,C19702,01_power_reset,1,VBAT,False,CORE,SMT,VBAT input bulk decoupling
+C1,10uF,C19702,01_power_reset,2,GND,False,CORE,SMT,VBAT input bulk decoupling
+C2,1uF,C52923,01_power_reset,1,VBAT,False,CORE,SMT,U1 Pin 51 VBAT decoupling
+C2,1uF,C52923,01_power_reset,2,GND,False,CORE,SMT,U1 Pin 51 VBAT decoupling
+C3,1uF,C52923,01_power_reset,1,VDD_ANA_1V8,False,CORE,SMT,U1 Pin 50 VDD_ANA decoupling
+C3,1uF,C52923,01_power_reset,2,GND,False,CORE,SMT,U1 Pin 50 VDD_ANA decoupling
+C4,1uF,C52923,01_power_reset,1,VDDIO_3V3,False,CORE,SMT,U1 Pin 49 VDD_EXT decoupling
+C4,1uF,C52923,01_power_reset,2,GND,False,CORE,SMT,U1 Pin 49 VDD_EXT decoupling
+C5,1uF,C52923,01_power_reset,1,VDD_DIG_1V1,False,CORE,SMT,U1 Pin 48 VDD_DIG decoupling
+C5,1uF,C52923,01_power_reset,2,GND,False,CORE,SMT,U1 Pin 48 VDD_DIG decoupling
+C6,1uF,C52923,01_power_reset,1,VDDIO_3V3,False,CORE,SMT,U1 Pin 36 VDD_IO decoupling
+C6,1uF,C52923,01_power_reset,2,GND,False,CORE,SMT,U1 Pin 36 VDD_IO decoupling
+C7,1uF,C52923,01_power_reset,1,VDD_ANA_1V8,False,CORE,SMT,U1 Pin 37 VDD_PSM decoupling
+C7,1uF,C52923,01_power_reset,2,GND,False,CORE,SMT,U1 Pin 37 VDD_PSM decoupling
+C8,1uF,C52923,01_power_reset,1,AVDD_2V8,False,CORE,SMT,U1 Pin 26 AVDD codec decoupling to AGND
+C8,1uF,C52923,01_power_reset,2,AGND,False,CORE,SMT,U1 Pin 26 AVDD codec decoupling to AGND
+C9,470nF,C92361,01_power_reset,1,VRA1,False,CORE,SMT,U1 Pin 20 VRA1 codec reference cap to AGND
+C9,470nF,C92361,01_power_reset,2,AGND,False,CORE,SMT,U1 Pin 20 VRA1 codec reference cap to AGND
+C10,470nF,C92361,01_power_reset,1,VRA2,False,CORE,SMT,U1 Pin 19 VRA2 codec reference cap to AGND
+C10,470nF,C92361,01_power_reset,2,AGND,False,CORE,SMT,U1 Pin 19 VRA2 codec reference cap to AGND
+R2,0R_AGND,C17168,01_power_reset,1,AGND,False,CORE,SMT,Single-point AGND to GND star bridge near U1 Pin 23
+R2,0R_AGND,C17168,01_power_reset,2,GND,False,CORE,SMT,Single-point AGND to GND star bridge near U1 Pin 23
+R3,100k,C25741,01_power_reset,1,VBAT,False,CORE,SMT,U1 Pin 47 CHIP_PWD pull-up to VBAT
+R3,100k,C25741,01_power_reset,2,RESET_N,False,CORE,SMT,U1 Pin 47 CHIP_PWD pull-up to VBAT
+C11,100nF,C1525,01_power_reset,1,RESET_N,False,CORE,SMT,U1 Pin 47 CHIP_PWD RC reset capacitor
+C11,100nF,C1525,01_power_reset,2,GND,False,CORE,SMT,U1 Pin 47 CHIP_PWD RC reset capacitor
+SW1,RESET,C318884,01_power_reset,1,RESET_N,False,DBG,SMT,Manual hardware reset button
+SW1,RESET,C318884,01_power_reset,2,GND,False,DBG,SMT,Manual hardware reset button
+R4,10k,C25744,01_power_reset,1,TEST_PD,False,CORE,SMT,U1 Pin 27 PA23 TEST_PD strict pull-down (normal boot)
+R4,10k,C25744,01_power_reset,2,GND,False,CORE,SMT,U1 Pin 27 PA23 TEST_PD strict pull-down (normal boot)
+TP1,TP_VBAT_IN,,01_power_reset,1,VBAT_IN,True,DBG,SMT,Probe point: VBAT_IN (pre-R1)
+TP2,TP_VBAT,,01_power_reset,1,VBAT,True,DBG,SMT,Probe point: VBAT (post-R1)
+TP3,TP_3V3,,01_power_reset,1,VDDIO_3V3,True,DBG,SMT,Probe point: VDD_EXT / VDD_IO 3.3V
+TP4,TP_1V8,,01_power_reset,1,VDD_ANA_1V8,True,DBG,SMT,Probe point: VDD_ANA / VDD_PSM 1.8V
+TP5,TP_1V1,,01_power_reset,1,VDD_DIG_1V1,True,DBG,SMT,Probe point: VDD_DIG 1.1V
+TP6,TP_2V8,,01_power_reset,1,AVDD_2V8,True,DBG,SMT,Probe point: AVDD 2.8V
+TP7,TP_GND,,01_power_reset,1,GND,True,DBG,SMT,Probe point: Digital GND reference
+TP8,TP_AGND,,01_power_reset,1,AGND,True,DBG,SMT,Probe point: Analog AGND reference
+U1,XR872AT,C879208,02_soc_flash_rf,1,XTAL2,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,2,XTAL1,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,3,UART0_TX_SWDIO,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,4,UART0_RX_SWCLK,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,5,TALK_N,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,6,LED_STAT,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,7,LED_NET,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,8,NC,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,9,FLASH_IO0,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,10,FLASH_CLK_MCU,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,11,FLASH_IO3_BOOT3,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,12,FLASH_IO1,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,13,FLASH_IO2_BOOT2,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,14,FLASH_CS_N,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,15,NC,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,16,NC,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,17,NC,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,18,DAC_OUT,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,19,VRA2,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,20,VRA1,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,21,LINE_PHYS21,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,22,LINE_PHYS22,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,23,AGND,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,24,MIC_N,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,25,MIC_P,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,26,AVDD_2V8,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,27,TEST_PD,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,28,EXP_PA22,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,29,EXP_PA21,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,30,TWI_SDA,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,31,TWI_SCL,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,32,NC,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,33,NC,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,34,MIC_MUTE_N,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,35,WAKE_N,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,36,VDDIO_3V3,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,37,VDD_ANA_1V8,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,38,NC,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,39,NC,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,40,NC,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,41,NC,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,42,NC,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,43,AMP_EN,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,44,NC,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,45,NC,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,46,NC,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,47,RESET_N,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,48,VDD_DIG_1V1,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,49,VDDIO_3V3,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,50,VDD_ANA_1V8,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,51,VBAT,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,52,RF_SOC,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+U1,XR872AT,C879208,02_soc_flash_rf,53,GND,False,CORE,SMT,Main WiFi+Audio SoC (customer-supplied bare IC; EPAD Pin 53 -> GND)
+Y1,40MHz_12pF,C5380316,02_soc_flash_rf,1,XTAL1,False,CORE,SMT,"40MHz 12pF 10ppm crystal; non-whitelist candidate, verify ESR/SDD trim"
+Y1,40MHz_12pF,C5380316,02_soc_flash_rf,2,GND,False,CORE,SMT,"40MHz 12pF 10ppm crystal; non-whitelist candidate, verify ESR/SDD trim"
+Y1,40MHz_12pF,C5380316,02_soc_flash_rf,3,XTAL2,False,CORE,SMT,"40MHz 12pF 10ppm crystal; non-whitelist candidate, verify ESR/SDD trim"
+Y1,40MHz_12pF,C5380316,02_soc_flash_rf,4,GND,False,CORE,SMT,"40MHz 12pF 10ppm crystal; non-whitelist candidate, verify ESR/SDD trim"
+C12,10pF_DNP,C1545,02_soc_flash_rf,1,XTAL1,True,CORE,SMT,Optional XTAL1 external load trim cap (DNP; tune with internal SDD)
+C12,10pF_DNP,C1545,02_soc_flash_rf,2,GND,True,CORE,SMT,Optional XTAL1 external load trim cap (DNP; tune with internal SDD)
+C13,10pF_DNP,C1545,02_soc_flash_rf,1,XTAL2,True,CORE,SMT,Optional XTAL2 external load trim cap (DNP; tune with internal SDD)
+C13,10pF_DNP,C1545,02_soc_flash_rf,2,GND,True,CORE,SMT,Optional XTAL2 external load trim cap (DNP; tune with internal SDD)
+U2,W25Q64JVSSIQ,C179171,02_soc_flash_rf,1,FLASH_CS_N,False,CORE,SMT,8MB QSPI NOR Flash on Xradio official support list
+U2,W25Q64JVSSIQ,C179171,02_soc_flash_rf,2,FLASH_IO1,False,CORE,SMT,8MB QSPI NOR Flash on Xradio official support list
+U2,W25Q64JVSSIQ,C179171,02_soc_flash_rf,3,FLASH_IO2_BOOT2,False,CORE,SMT,8MB QSPI NOR Flash on Xradio official support list
+U2,W25Q64JVSSIQ,C179171,02_soc_flash_rf,4,GND,False,CORE,SMT,8MB QSPI NOR Flash on Xradio official support list
+U2,W25Q64JVSSIQ,C179171,02_soc_flash_rf,5,FLASH_IO0,False,CORE,SMT,8MB QSPI NOR Flash on Xradio official support list
+U2,W25Q64JVSSIQ,C179171,02_soc_flash_rf,6,FLASH_CLK,False,CORE,SMT,8MB QSPI NOR Flash on Xradio official support list
+U2,W25Q64JVSSIQ,C179171,02_soc_flash_rf,7,FLASH_IO3_BOOT3,False,CORE,SMT,8MB QSPI NOR Flash on Xradio official support list
+U2,W25Q64JVSSIQ,C179171,02_soc_flash_rf,8,VDDIO_3V3,False,CORE,SMT,8MB QSPI NOR Flash on Xradio official support list
+C14,100nF,C1525,02_soc_flash_rf,1,VDDIO_3V3,False,CORE,SMT,U2 Flash local VCC decoupling
+C14,100nF,C1525,02_soc_flash_rf,2,GND,False,CORE,SMT,U2 Flash local VCC decoupling
+R5,22R,C25092,02_soc_flash_rf,1,FLASH_CLK_MCU,False,CORE,SMT,SPI0_CLK series damping resistor near U1 Pin 10
+R5,22R,C25092,02_soc_flash_rf,2,FLASH_CLK,False,CORE,SMT,SPI0_CLK series damping resistor near U1 Pin 10
+R6,10k,C25744,02_soc_flash_rf,1,VDDIO_3V3,False,CORE,SMT,Flash CS# pull-up
+R6,10k,C25744,02_soc_flash_rf,2,FLASH_CS_N,False,CORE,SMT,Flash CS# pull-up
+R7,10k,C25744,02_soc_flash_rf,1,VDDIO_3V3,False,CORE,SMT,Flash WP#/IO2 (PB02) boot strap pull-up
+R7,10k,C25744,02_soc_flash_rf,2,FLASH_IO2_BOOT2,False,CORE,SMT,Flash WP#/IO2 (PB02) boot strap pull-up
+R8,10k,C25744,02_soc_flash_rf,1,VDDIO_3V3,False,CORE,SMT,Flash HOLD#/IO3 (PB03) boot strap pull-up
+R8,10k,C25744,02_soc_flash_rf,2,FLASH_IO3_BOOT3,False,CORE,SMT,Flash HOLD#/IO3 (PB03) boot strap pull-up
+J2,BOOT_RECOVERY,C124378,02_soc_flash_rf,1,FLASH_IO2_BOOT2,False,DBG,THT,Local Flash boot-recovery header: shunt 1-3 & 2-4 during reset for UART download
+J2,BOOT_RECOVERY,C124378,02_soc_flash_rf,2,FLASH_IO3_BOOT3,False,DBG,THT,Local Flash boot-recovery header: shunt 1-3 & 2-4 during reset for UART download
+J2,BOOT_RECOVERY,C124378,02_soc_flash_rf,3,GND,False,DBG,THT,Local Flash boot-recovery header: shunt 1-3 & 2-4 during reset for UART download
+J2,BOOT_RECOVERY,C124378,02_soc_flash_rf,4,GND,False,DBG,THT,Local Flash boot-recovery header: shunt 1-3 & 2-4 during reset for UART download
+C15,10pF_DNP,C1545,02_soc_flash_rf,1,RF_SOC,True,CORE,SMT,RF Pi-match shunt 1 (DNP until VNA tuning)
+C15,10pF_DNP,C1545,02_soc_flash_rf,2,GND,True,CORE,SMT,RF Pi-match shunt 1 (DNP until VNA tuning)
+R9,0R_RF,C17168,02_soc_flash_rf,1,RF_SOC,False,CORE,SMT,RF Pi-match series 0R jumper
+R9,0R_RF,C17168,02_soc_flash_rf,2,RF_PORT,False,CORE,SMT,RF Pi-match series 0R jumper
+C16,10pF_DNP,C1545,02_soc_flash_rf,1,RF_PORT,True,CORE,SMT,RF Pi-match shunt 2 (DNP until VNA tuning)
+C16,10pF_DNP,C1545,02_soc_flash_rf,2,GND,True,CORE,SMT,RF Pi-match shunt 2 (DNP until VNA tuning)
+J3,U.FL_50R,C88374,02_soc_flash_rf,1,RF_PORT,False,CORE,SMT,Hirose 50ohm U.FL RF receptacle (external 2.4GHz antenna)
+J3,U.FL_50R,C88374,02_soc_flash_rf,2,GND,False,CORE,SMT,Hirose 50ohm U.FL RF receptacle (external 2.4GHz antenna)
+J4,MIC_ANALOG,C124375,03_audio_aec,1,MIC_BIAS_SIG,False,CORE,THT,"External analog electret microphone (-36+/-3dB, SNR>=64dB)"
+J4,MIC_ANALOG,C124375,03_audio_aec,2,AGND,False,CORE,THT,"External analog electret microphone (-36+/-3dB, SNR>=64dB)"
+R10,2.2k,C25879,03_audio_aec,1,AVDD_2V8,False,CORE,SMT,AVDD low-noise bias RC filter resistor
+R10,2.2k,C25879,03_audio_aec,2,MIC_BIAS_RC,False,CORE,SMT,AVDD low-noise bias RC filter resistor
+C17,1uF,C52923,03_audio_aec,1,MIC_BIAS_RC,False,CORE,SMT,AVDD bias RC filter capacitor to AGND
+C17,1uF,C52923,03_audio_aec,2,AGND,False,CORE,SMT,AVDD bias RC filter capacitor to AGND
+R11,1.1k,C25860,03_audio_aec,1,MIC_BIAS_RC,False,CORE,SMT,Electret microphone bias resistor (per Xradio AEC ref)
+R11,1.1k,C25860,03_audio_aec,2,MIC_BIAS_SIG,False,CORE,SMT,Electret microphone bias resistor (per Xradio AEC ref)
+C18,100pF,C1546,03_audio_aec,1,MIC_BIAS_SIG,False,CORE,SMT,RF GSM/WiFi bypass cap at MIC bias node
+C18,100pF,C1546,03_audio_aec,2,AGND,False,CORE,SMT,RF GSM/WiFi bypass cap at MIC bias node
+C19,100nF,C1525,03_audio_aec,1,MIC_BIAS_SIG,False,CORE,SMT,MICP differential AC coupling cap
+C19,100nF,C1525,03_audio_aec,2,MIC_P,False,CORE,SMT,MICP differential AC coupling cap
+C20,100nF,C1525,03_audio_aec,1,AGND,False,CORE,SMT,MICN matched reference AC coupling cap
+C20,100nF,C1525,03_audio_aec,2,MIC_N,False,CORE,SMT,MICN matched reference AC coupling cap
+FB1,120R@100MHz_2A,C14709,03_audio_aec,1,VBAT,False,CORE,SMT,2.0A/0.05ohm power ferrite bead isolating PA switching transients from VBAT
+FB1,120R@100MHz_2A,C14709,03_audio_aec,2,VBAT_PA,False,CORE,SMT,2.0A/0.05ohm power ferrite bead isolating PA switching transients from VBAT
+C21,10uF,C19702,03_audio_aec,1,VBAT_PA,False,CORE,SMT,PA VBAT bulk decoupling
+C21,10uF,C19702,03_audio_aec,2,GND,False,CORE,SMT,PA VBAT bulk decoupling
+C22,1uF,C52923,03_audio_aec,1,VBAT_PA,False,CORE,SMT,PA VBAT high-frequency decoupling
+C22,1uF,C52923,03_audio_aec,2,GND,False,CORE,SMT,PA VBAT high-frequency decoupling
+C23,100nF,C1525,03_audio_aec,1,DAC_OUT,False,CORE,SMT,LOUTP DAC DC-blocking cap
+C23,100nF,C1525,03_audio_aec,2,DAC_AC,False,CORE,SMT,LOUTP DAC DC-blocking cap
+R12,51k,C25794,03_audio_aec,1,DAC_AC,False,CORE,SMT,PA IN+ input gain resistor (pseudo-diff matched)
+R12,51k,C25794,03_audio_aec,2,AMP_IN_P,False,CORE,SMT,PA IN+ input gain resistor (pseudo-diff matched)
+C24,100nF,C1525,03_audio_aec,1,AGND,False,CORE,SMT,PA IN- pseudo-diff reference AC cap
+C24,100nF,C1525,03_audio_aec,2,AMP_AC_N,False,CORE,SMT,PA IN- pseudo-diff reference AC cap
+R13,51k,C25794,03_audio_aec,1,AMP_AC_N,False,CORE,SMT,PA IN- matched input resistor
+R13,51k,C25794,03_audio_aec,2,AMP_IN_N,False,CORE,SMT,PA IN- matched input resistor
+R14,100k,C25741,03_audio_aec,1,AMP_EN,False,CORE,SMT,PA AMP_EN pull-down (strictly OFF at power-up)
+R14,100k,C25741,03_audio_aec,2,GND,False,CORE,SMT,PA AMP_EN pull-down (strictly OFF at power-up)
+U3,PAM8302AASCR,C113367,03_audio_aec,1,AMP_EN,False,CORE,SMT,2.5W Class-D BTL speaker amplifier
+U3,PAM8302AASCR,C113367,03_audio_aec,2,NC,False,CORE,SMT,2.5W Class-D BTL speaker amplifier
+U3,PAM8302AASCR,C113367,03_audio_aec,3,AMP_IN_P,False,CORE,SMT,2.5W Class-D BTL speaker amplifier
+U3,PAM8302AASCR,C113367,03_audio_aec,4,AMP_IN_N,False,CORE,SMT,2.5W Class-D BTL speaker amplifier
+U3,PAM8302AASCR,C113367,03_audio_aec,5,SPK_P,False,CORE,SMT,2.5W Class-D BTL speaker amplifier
+U3,PAM8302AASCR,C113367,03_audio_aec,6,VBAT_PA,False,CORE,SMT,2.5W Class-D BTL speaker amplifier
+U3,PAM8302AASCR,C113367,03_audio_aec,7,GND,False,CORE,SMT,2.5W Class-D BTL speaker amplifier
+U3,PAM8302AASCR,C113367,03_audio_aec,8,SPK_N,False,CORE,SMT,2.5W Class-D BTL speaker amplifier
+J5,SPK_8R_BTL,C124375,03_audio_aec,1,SPK_P,False,CORE,THT,External 8ohm speaker; BTL output - DO NOT GROUND SPK_P or SPK_N
+J5,SPK_8R_BTL,C124375,03_audio_aec,2,SPK_N,False,CORE,THT,External 8ohm speaker; BTL output - DO NOT GROUND SPK_P or SPK_N
+TP9,TP_SPK_P,,03_audio_aec,1,SPK_P,True,DBG,SMT,Probe point: Speaker BTL+ (diff probe)
+TP10,TP_SPK_N,,03_audio_aec,1,SPK_N,True,DBG,SMT,Probe point: Speaker BTL- (diff probe)
+R15,510R,C25123,03_audio_aec,1,SPK_P,False,CORE,SMT,AEC 2nd-order stage 1 series resistor (+)
+R15,510R,C25123,03_audio_aec,2,AEC_STG1_P,False,CORE,SMT,AEC 2nd-order stage 1 series resistor (+)
+R16,510R,C25123,03_audio_aec,1,SPK_N,False,CORE,SMT,AEC 2nd-order stage 1 series resistor (-)
+R16,510R,C25123,03_audio_aec,2,AEC_STG1_N,False,CORE,SMT,AEC 2nd-order stage 1 series resistor (-)
+C25,10nF,C1524,03_audio_aec,1,AEC_STG1_P,False,CORE,SMT,AEC 2nd-order stage 1 PWM carrier shunt cap (+) to main GND
+C25,10nF,C1524,03_audio_aec,2,GND,False,CORE,SMT,AEC 2nd-order stage 1 PWM carrier shunt cap (+) to main GND
+C26,10nF,C1524,03_audio_aec,1,AEC_STG1_N,False,CORE,SMT,AEC 2nd-order stage 1 PWM carrier shunt cap (-) to main GND
+C26,10nF,C1524,03_audio_aec,2,GND,False,CORE,SMT,AEC 2nd-order stage 1 PWM carrier shunt cap (-) to main GND
+C27,1uF,C52923,03_audio_aec,1,AEC_STG1_P,False,CORE,SMT,AEC inter-stage DC-blocking cap (+)
+C27,1uF,C52923,03_audio_aec,2,AEC_MID_P,False,CORE,SMT,AEC inter-stage DC-blocking cap (+)
+C28,1uF,C52923,03_audio_aec,1,AEC_STG1_N,False,CORE,SMT,AEC inter-stage DC-blocking cap (-)
+C28,1uF,C52923,03_audio_aec,2,AEC_MID_N,False,CORE,SMT,AEC inter-stage DC-blocking cap (-)
+R17,10k,C25744,03_audio_aec,1,AEC_MID_P,False,CORE,SMT,AEC stage 2 input resistor (+)
+R17,10k,C25744,03_audio_aec,2,AEC_FILT_P,False,CORE,SMT,AEC stage 2 input resistor (+)
+R18,10k,C25744,03_audio_aec,1,AEC_MID_N,False,CORE,SMT,AEC stage 2 input resistor (-)
+R18,10k,C25744,03_audio_aec,2,AEC_FILT_N,False,CORE,SMT,AEC stage 2 input resistor (-)
+R19,2k,C4109,03_audio_aec,1,AEC_FILT_P,False,CORE,SMT,AEC differential attenuation resistor (-20.8dB nominal)
+R19,2k,C4109,03_audio_aec,2,AEC_FILT_N,False,CORE,SMT,AEC differential attenuation resistor (-20.8dB nominal)
+C29,2.2nF,C84703,03_audio_aec,1,AEC_FILT_P,False,CORE,SMT,AEC differential LPF capacitor (fc ~ 39.8kHz)
+C29,2.2nF,C84703,03_audio_aec,2,AEC_FILT_N,False,CORE,SMT,AEC differential LPF capacitor (fc ~ 39.8kHz)
+C30,100nF,C1525,03_audio_aec,1,AEC_FILT_P,False,CORE,SMT,AEC LINEIN AC coupling cap (+)
+C30,100nF,C1525,03_audio_aec,2,AEC_AC_P,False,CORE,SMT,AEC LINEIN AC coupling cap (+)
+C31,100nF,C1525,03_audio_aec,1,AEC_FILT_N,False,CORE,SMT,AEC LINEIN AC coupling cap (-)
+C31,100nF,C1525,03_audio_aec,2,AEC_AC_N,False,CORE,SMT,AEC LINEIN AC coupling cap (-)
+R20,0R_AEC_P,C17168,03_audio_aec,1,AEC_AC_P,False,CORE,SMT,Default polarity FIT: AEC+ -> U1 Pin 22 LINEP (do NOT fit with R22/R23)
+R20,0R_AEC_P,C17168,03_audio_aec,2,LINE_PHYS22,False,CORE,SMT,Default polarity FIT: AEC+ -> U1 Pin 22 LINEP (do NOT fit with R22/R23)
+R21,0R_AEC_N,C17168,03_audio_aec,1,AEC_AC_N,False,CORE,SMT,Default polarity FIT: AEC- -> U1 Pin 21 LINEN (do NOT fit with R22/R23)
+R21,0R_AEC_N,C17168,03_audio_aec,2,LINE_PHYS21,False,CORE,SMT,Default polarity FIT: AEC- -> U1 Pin 21 LINEN (do NOT fit with R22/R23)
+R22,0R_SWAP_DNP,C17168,03_audio_aec,1,AEC_AC_P,True,CORE,SMT,DNP polarity swap: remove R20/R21 first; never fit both pairs
+R22,0R_SWAP_DNP,C17168,03_audio_aec,2,LINE_PHYS21,True,CORE,SMT,DNP polarity swap: remove R20/R21 first; never fit both pairs
+R23,0R_SWAP_DNP,C17168,03_audio_aec,1,AEC_AC_N,True,CORE,SMT,DNP polarity swap: remove R20/R21 first; never fit both pairs
+R23,0R_SWAP_DNP,C17168,03_audio_aec,2,LINE_PHYS22,True,CORE,SMT,DNP polarity swap: remove R20/R21 first; never fit both pairs
+TP11,TP_AEC_P,,03_audio_aec,1,AEC_FILT_P,True,DBG,SMT,Probe point: AEC filtered reference+
+TP12,TP_AEC_N,,03_audio_aec,1,AEC_FILT_N,True,DBG,SMT,Probe point: AEC filtered reference-
+J6,DBG_UART_SWD,C124380,04_debug_ui_exp,1,GND,False,DBG,THT,UART0/SWD debug header; Pin 2 VDDIO is reference only - NO back-powering
+J6,DBG_UART_SWD,C124380,04_debug_ui_exp,2,VDDIO_3V3,False,DBG,THT,UART0/SWD debug header; Pin 2 VDDIO is reference only - NO back-powering
+J6,DBG_UART_SWD,C124380,04_debug_ui_exp,3,UART0_TX_SWDIO,False,DBG,THT,UART0/SWD debug header; Pin 2 VDDIO is reference only - NO back-powering
+J6,DBG_UART_SWD,C124380,04_debug_ui_exp,4,UART0_RX_SWCLK,False,DBG,THT,UART0/SWD debug header; Pin 2 VDDIO is reference only - NO back-powering
+J6,DBG_UART_SWD,C124380,04_debug_ui_exp,5,RESET_N,False,DBG,THT,UART0/SWD debug header; Pin 2 VDDIO is reference only - NO back-powering
+J6,DBG_UART_SWD,C124380,04_debug_ui_exp,6,GND,False,DBG,THT,UART0/SWD debug header; Pin 2 VDDIO is reference only - NO back-powering
+J7,EXP_TWI_GPIO,C124380,04_debug_ui_exp,1,GND,False,DBG,THT,Expansion header: I2C/TWI + WUPIO UART2/GPIO (SDK confirms XR872 has no HW DMIC; pinmux PDF retains legacy label)
+J7,EXP_TWI_GPIO,C124380,04_debug_ui_exp,2,VDDIO_3V3,False,DBG,THT,Expansion header: I2C/TWI + WUPIO UART2/GPIO (SDK confirms XR872 has no HW DMIC; pinmux PDF retains legacy label)
+J7,EXP_TWI_GPIO,C124380,04_debug_ui_exp,3,TWI_SCL,False,DBG,THT,Expansion header: I2C/TWI + WUPIO UART2/GPIO (SDK confirms XR872 has no HW DMIC; pinmux PDF retains legacy label)
+J7,EXP_TWI_GPIO,C124380,04_debug_ui_exp,4,TWI_SDA,False,DBG,THT,Expansion header: I2C/TWI + WUPIO UART2/GPIO (SDK confirms XR872 has no HW DMIC; pinmux PDF retains legacy label)
+J7,EXP_TWI_GPIO,C124380,04_debug_ui_exp,5,EXP_PA21,False,DBG,THT,Expansion header: I2C/TWI + WUPIO UART2/GPIO (SDK confirms XR872 has no HW DMIC; pinmux PDF retains legacy label)
+J7,EXP_TWI_GPIO,C124380,04_debug_ui_exp,6,EXP_PA22,False,DBG,THT,Expansion header: I2C/TWI + WUPIO UART2/GPIO (SDK confirms XR872 has no HW DMIC; pinmux PDF retains legacy label)
+SW2,TALK,C318884,04_debug_ui_exp,1,TALK_N,False,DBG,SMT,Push-to-talk / interaction button (active low)
+SW2,TALK,C318884,04_debug_ui_exp,2,GND,False,DBG,SMT,Push-to-talk / interaction button (active low)
+R24,10k,C25744,04_debug_ui_exp,1,VDDIO_3V3,False,DBG,SMT,TALK_N pull-up
+R24,10k,C25744,04_debug_ui_exp,2,TALK_N,False,DBG,SMT,TALK_N pull-up
+SW3,WAKE,C318884,04_debug_ui_exp,1,WAKE_N,False,DBG,SMT,Wakeup / barge-in test button (active low)
+SW3,WAKE,C318884,04_debug_ui_exp,2,GND,False,DBG,SMT,Wakeup / barge-in test button (active low)
+R25,10k,C25744,04_debug_ui_exp,1,VDDIO_3V3,False,DBG,SMT,WAKE_N pull-up
+R25,10k,C25744,04_debug_ui_exp,2,WAKE_N,False,DBG,SMT,WAKE_N pull-up
+SW4,MUTE_SW,C318884,04_debug_ui_exp,1,MIC_MUTE_N,False,DBG,SMT,Software-only mute test key in EVT (NOT hardware mic disconnect)
+SW4,MUTE_SW,C318884,04_debug_ui_exp,2,GND,False,DBG,SMT,Software-only mute test key in EVT (NOT hardware mic disconnect)
+R26,10k,C25744,04_debug_ui_exp,1,VDDIO_3V3,False,DBG,SMT,MIC_MUTE_N pull-up
+R26,10k,C25744,04_debug_ui_exp,2,MIC_MUTE_N,False,DBG,SMT,MIC_MUTE_N pull-up
+R27,2.2k,C25879,04_debug_ui_exp,1,LED_STAT,False,DBG,SMT,Status LED current-limiting resistor
+R27,2.2k,C25879,04_debug_ui_exp,2,LED_STAT_A,False,DBG,SMT,Status LED current-limiting resistor
+D1,GREEN_STAT,C965804,04_debug_ui_exp,1,GND,False,DBG,SMT,"System status LED (Green, active high)"
+D1,GREEN_STAT,C965804,04_debug_ui_exp,2,LED_STAT_A,False,DBG,SMT,"System status LED (Green, active high)"
+R28,2.2k,C25879,04_debug_ui_exp,1,LED_NET,False,DBG,SMT,Network LED current-limiting resistor
+R28,2.2k,C25879,04_debug_ui_exp,2,LED_NET_A,False,DBG,SMT,Network LED current-limiting resistor
+D2,RED_NET,C2286,04_debug_ui_exp,1,GND,False,DBG,SMT,"Wi-Fi / cloud link LED (Red, active high)"
+D2,RED_NET,C2286,04_debug_ui_exp,2,LED_NET_A,False,DBG,SMT,"Wi-Fi / cloud link LED (Red, active high)"
+H1,M3_NPTH,,04_debug_ui_exp,,,True,CORE,MECH,Mounting hole M3 (3.2mm NPTH)
+H2,M3_NPTH,,04_debug_ui_exp,,,True,CORE,MECH,Mounting hole M3 (3.2mm NPTH)
+H3,M3_NPTH,,04_debug_ui_exp,,,True,CORE,MECH,Mounting hole M3 (3.2mm NPTH)
+H4,M3_NPTH,,04_debug_ui_exp,,,True,CORE,MECH,Mounting hole M3 (3.2mm NPTH)
+FID1,FID_1MM,,04_debug_ui_exp,,,True,CORE,MECH,SMT optical fiducial 1 (asymmetric)
+FID2,FID_1MM,,04_debug_ui_exp,,,True,CORE,MECH,SMT optical fiducial 2
+FID3,FID_1MM,,04_debug_ui_exp,,,True,CORE,MECH,SMT optical fiducial 3

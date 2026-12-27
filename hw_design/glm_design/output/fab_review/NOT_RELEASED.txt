@@ -1,0 +1,16 @@
+========================================================================
+VOICE BUDDY XR872AT EVT V2 - MANUFACTURING REVIEW PACK (NOT RELEASED)
+========================================================================
+
+Status: REVIEW_ONLY / NOT_RELEASED_FOR_FABRICATION
+
+This Gerber/Drill/BOM/CPL package is for engineering design review and
+JLCPCB pre-fab EQ confirmation ONLY. Do NOT submit for mass production
+until ALL of the following gates are signed off:
+  1. JLCPCB EQ confirmation of 4-layer JLC04161H-3313 stackup & 50-ohm
+     CPWG impedance control on F.Cu (0.20 mm trace / 0.15 mm gap over
+     0.0994 mm 3313 prepreg, er=4.05, L2 solid GND, L3 RF void).
+  2. User-consigned bare XR872AT QFN52 lot/MSL/bake/attrition check
+     and official W25Q64JVSSIQ / 40MHz crystal AVL confirmation.
+  3. EVT first-article bring-up (power domains, 40MHz XTAL startup,
+     Flash/UART0 boot, PA23=LOW safety, thermal rise, audio/AEC/RF).
