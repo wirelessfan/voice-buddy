@@ -29,6 +29,9 @@ The current implementation and public regression cover `/healthz` and `/v1/chat`
 `docs/voice-buddy-p0-audio-protocol.md`.
 The implementation handoff and acceptance checklist are in
 `docs/vps-audio-asr-requirements.md`.
+The P1+ target architecture (WebSocket streaming, TTS, agent, memory, model
+routing), aligned with this P0 contract, is in
+`docs/voice-buddy-cloud-gateway-design.md`.
 
 The ASR provider is intentionally configurable. Use the commented `VB_ASR_*`
 settings in `gateway.env.example` as the deployment placeholder, and keep the

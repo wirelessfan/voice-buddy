@@ -16,6 +16,7 @@
 | `hw_design/` | 硬件设计赛道：嘉立创 EDA CLI 工作流、技能包、XR872/BK7258 官方资料与 AI 比赛规则 |
 | `hw_design/platform_docs/bk7258/` | BK7258 官方 Datasheet V2.2 与平台资料包 |
 | `.github/workflows/sdk-common.yml` | GitHub CI：公共框架 host 编译回归 |
+| `docs/` | 端云音频与云端网关设计：P0 音频协议、VPS ASR 交接约定、P0 架构与成本、云端网关整体设计（P0–P3）；网关实现见 `products/linux-buddy/vps-gateway/` |
 
 ## 关键约定
 

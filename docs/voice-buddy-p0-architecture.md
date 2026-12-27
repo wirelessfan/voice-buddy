@@ -12,6 +12,7 @@
 - [音频上传链路图](voice-buddy-p0-audio-pipeline.svg)
 - [音频协议设计](voice-buddy-p0-audio-protocol.md)
 - [VPS ASR 功能需求与交接约定](vps-audio-asr-requirements.md)
+- [云端网关整体设计（P0 对齐 · P1–P3 演进）](voice-buddy-cloud-gateway-design.md)
 
 ## 1. P0 目标
 
