@@ -13,14 +13,20 @@ on:
   push:
     paths:
       - "products/xr-buddy/qemu/**"
+      - "!products/xr-buddy/qemu/**/*.md"
       - "tools/xr872-qemu-portable.zip"
       - ".github/workflows/xr-buddy-qemu.yml"
   pull_request:
     paths:
       - "products/xr-buddy/qemu/**"
+      - "!products/xr-buddy/qemu/**/*.md"
       - "tools/xr872-qemu-portable.zip"
       - ".github/workflows/xr-buddy-qemu.yml"
   workflow_dispatch:
+
+concurrency:
+  group: xr-buddy-qemu-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
@@ -164,7 +170,7 @@ jobs:
 
   release:
     # main only: the VPS deploy downloads exactly this release after a firmware change
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     needs: firmware
     runs-on: ubuntu-22.04
     timeout-minutes: 15
@@ -186,6 +192,6 @@ jobs:
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" dist/* --clobber
           else
-            gh release create "$tag" --target "$GITHUB_SHA" \
+            gh release create "$tag" --target "$GITHUB_SHA" --latest=false \
               --title "xr-buddy QEMU kit ${GITHUB_SHA:0:7}" --notes "$notes" dist/*
           fi

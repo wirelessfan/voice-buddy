@@ -182,7 +182,24 @@ class Handler(http.server.BaseHTTPRequestHandler):
                                    capture_output=True, text=True)
             if names.returncode != 0:
                 return self.send(404)
-            return self.send(200, json.dumps({"files": [{"filename": n} for n in names.stdout.splitlines()]}).encode())
+            revs = subprocess.run(["git", "-C", origin, "rev-list", "--reverse", f"{m[1]}..{m[2]}"],
+                                  capture_output=True, text=True)
+            commits = [{"sha": s} for s in revs.stdout.splitlines()] if revs.returncode == 0 else []
+            return self.send(200, json.dumps({
+                "files": [{"filename": n} for n in names.stdout.splitlines()],
+                "commits": commits,
+            }).encode())
+        m = re.match(r"/repos/[^/]+/[^/]+/commits/([0-9a-f]+)$", self.path)
+        if m:
+            names = subprocess.run(
+                ["git", "-C", origin, "diff-tree", "--no-commit-id", "--name-only", "-r", "--root", m[1]],
+                capture_output=True, text=True)
+            if names.returncode != 0:
+                return self.send(404)
+            return self.send(200, json.dumps({
+                "sha": m[1],
+                "files": [{"filename": n} for n in names.stdout.splitlines()],
+            }).encode())
         m = re.match(r"/repos/[^/]+/[^/]+/commits/([0-9a-f]+)/check-runs", self.path)
         if m:
             verdict = open(os.path.join(sim, "verdict")).read().strip()
@@ -417,6 +434,39 @@ check "hand-installed kit: commit recorded" "$I" "$(state deployed_sha)"
 check "hand-installed kit: not downloaded again" "1" "$(count 'is already installed')"
 check "hand-installed kit: pending cleared" "-" "$(state kit_pending_sha)"
 check "hand-installed kit: QEMU check ran" "$((checks + 3))" "$(count 'firmware regression passed')"
+
+# ---------------------------------------------------------------- 11. multi-commit push: firmware commit followed by gateway-only commit
+bump_firmware 6
+J1=$(commit "sim: firmware before gateway")
+make_kit "$J1" fw6 pass
+bump_gateway 4
+J2=$(commit "sim: gateway after firmware (no release)")
+run
+check "multi-commit: head recorded" "$J2" "$(state deployed_sha)"
+check "multi-commit: gateway updated" "4" "$(gw_version)"
+check "multi-commit: restarted once" "9" "$(restarts)"
+check "multi-commit: kit taken from firmware commit J1" "${J1:0:7}" "$(kit_fw)"
+check "multi-commit: kit not pending" "-" "$(state kit_pending_sha)"
+check "multi-commit: QEMU check ran" "$((checks + 4))" "$(count 'firmware regression passed')"
+
+# ---------------------------------------------------------------- 12. firmware doc-only change ignored; workflow change triggers kit
+echo "qemu docs" >> "$SIM/work/$QEMU_DIR/README.md"
+K=$(commit "sim: qemu docs only")
+run
+check "qemu docs only: recorded" "$K" "$(state deployed_sha)"
+check "qemu docs only: no restart" "9" "$(restarts)"
+check "qemu docs only: kit unchanged" "${J1:0:7}" "$(kit_fw)"
+check "qemu docs only: no extra QEMU check" "$((checks + 4))" "$(count 'firmware regression passed')"
+
+mkdir -p "$SIM/work/.github/workflows"
+echo "# sim bump" >> "$SIM/work/.github/workflows/xr-buddy-qemu.yml"
+L=$(commit "sim: xr-buddy-qemu workflow bump")
+make_kit "$L" fw7 pass
+run
+check "workflow bump: recorded" "$L" "$(state deployed_sha)"
+check "workflow bump: kit installed from workflow commit" "${L:0:7}" "$(kit_fw)"
+check "workflow bump: no restart" "9" "$(restarts)"
+check "workflow bump: QEMU check ran" "$((checks + 5))" "$(count 'firmware regression passed')"
 
 echo "deploy_sim: $([ "$failures" -eq 0 ] && echo passed || echo "$failures FAILED")"
 [ "$failures" -eq 0 ]

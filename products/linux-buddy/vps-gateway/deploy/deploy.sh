@@ -69,27 +69,58 @@ log() { printf '[voice-buddy-deploy] %s\n' "$*"; }
 short() { printf '%s' "${1:0:7}"; }
 
 # old new -> the change classes, space separated: "gateway" when GitHub lists a runtime
-# file of the gateway (code, unit, deploy kit), "firmware" for the QEMU regression.
+# file of the gateway (code, unit, deploy kit), "firmware:<sha>" when a file that
+# triggers xr-buddy-qemu.yml changed (non-doc files under products/xr-buddy/qemu/,
+# the ROM archive, or the workflow itself), with <sha> set to the latest commit in
+# old..new that touched those files so qemu-<sha> matches the published Release.
 # Documentation, tests and probes do not count.
 changed_sets() {
     local body
     body=$(curl -fsS -m 30 "$API/compare/$1...$2" 2>/dev/null) || return 1
     printf '%s' "$body" | python3 -c '
-import json, sys
+import json, sys, urllib.request
+
+api, target, gateway_path, qemu_path = sys.argv[1:5]
 runtime = ("voice_gateway.py", "deploy_vps.sh", "voice-buddy-gateway.service", "deploy/")
-gateway = "'"$GATEWAY_PATH"'/"
-firmware = "'"$QEMU_PATH"'/"
+gateway = gateway_path + "/"
+firmware = qemu_path + "/"
+firmware_extra = ("tools/xr872-qemu-portable.zip", ".github/workflows/xr-buddy-qemu.yml")
+
+def is_firmware(name):
+    return (name.startswith(firmware) and not name.endswith(".md")) or name in firmware_extra
+
 try:
-    files = [f["filename"] for f in json.load(sys.stdin).get("files", [])]
+    data = json.load(sys.stdin)
+    files = [f["filename"] for f in data.get("files", [])]
 except ValueError:
     sys.exit(1)
+
 sets = []
 if any(name.startswith(gateway + r) for name in files for r in runtime):
     sets.append("gateway")
-if any(name.startswith(firmware) for name in files):
-    sets.append("firmware")
+if any(is_firmware(name) for name in files):
+    kit_sha = target
+    commits = [c["sha"] for c in data.get("commits", []) if "sha" in c]
+    if len(commits) > 1:
+        kit_sha = None
+        for sha in reversed(commits):
+            req = urllib.request.Request(
+                f"{api}/commits/{sha}",
+                headers={"User-Agent": "voice-buddy-deploy"},
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=30) as resp:
+                    cfiles = [f["filename"] for f in json.load(resp).get("files", [])]
+            except Exception:
+                sys.exit(1)
+            if any(is_firmware(name) for name in cfiles):
+                kit_sha = sha
+                break
+        if not kit_sha:
+            kit_sha = target
+    sets.append("firmware:" + kit_sha)
 print(" ".join(sets))
-'
+' "$API" "$2" "$GATEWAY_PATH" "$QEMU_PATH"
 }
 
 # commit -> success | pending | failed <details> | none (no check run covers it) |
@@ -186,23 +217,25 @@ log "$(short "$target") on $REF (deployed: $(short "${deployed:-none}"))"
 # 2. what the change touches
 gateway_work=0
 firmware_work=0
+kit_sha=
 if [ "$FORCE" -eq 1 ] || [ -z "$deployed" ]; then
     gateway_work=1
 elif ! sets=$(changed_sets "$deployed" "$target"); then
     log "could not compare $(short "$deployed")..$(short "$target") on GitHub (network); retrying on the next tick"
     exit 0
 else
-    case " $sets " in *" firmware "*) firmware_work=1 ;; esac
-    case " $sets " in *" gateway "*) gateway_work=1 ;; esac
+    for tok in $sets; do
+        case "$tok" in
+            gateway) gateway_work=1 ;;
+            firmware:*) firmware_work=1; kit_sha=${tok#firmware:} ;;
+        esac
+    done
 fi
-# Which kit to install: the release of this commit when it changes the firmware. A
-# kit that could not be downloaded yet stays pending, also when main moved on with
+# Which kit to install: the release of the latest firmware commit in deployed..target.
+# A kit that could not be downloaded yet stays pending, also when main moved on with
 # gateway-only changes (its release is the one for the pending commit), and a kit
 # pending for the deployed commit is fetched again on the next tick.
-kit_sha=
-if [ "$firmware_work" = 1 ]; then
-    kit_sha=$target
-elif [ -n "$kit_pending" ]; then
+if [ "$firmware_work" = 0 ] && [ -n "$kit_pending" ]; then
     firmware_work=1
     kit_sha=$kit_pending
 fi
