@@ -6,3 +6,4 @@ gcc/*.map
 gcc/*.link.rsp
 gcc/.project.ld
 gcc/rom_symbol.ld
+image/

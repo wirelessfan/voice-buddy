@@ -2,7 +2,7 @@
 # VB_ROOT must be absolute. Both builds use identical SDK OS/lwIP/app sources.
 VB_NET_BACKEND ?= qemu
 VB_PORT := $(VB_ROOT)/products/xr-buddy/port
-INCLUDE_PATHS += -I$(VB_ROOT)/sdk/common/include -I$(VB_PORT)
+INCLUDE_PATHS += -I$(VB_ROOT)/sdk/common/include -I$(VB_PORT) -I$(VB_ROOT)/products/xr-buddy/config
 INCLUDE_PATHS += -I$(VB_ROOT)/products/xr-buddy/app
 SRCS += $(VB_ROOT)/sdk/common/src/vb_platform $(VB_ROOT)/sdk/common/src/vb_log
 SRCS += $(VB_ROOT)/sdk/common/src/vb_wifi_sm

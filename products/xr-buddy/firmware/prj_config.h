@@ -16,6 +16,13 @@
 #define PRJCONF_I2S_NULL_SOUNDCARD_EN 0
 #define PRJCONF_CONSOLE_EN 0
 #define PRJCONF_PM_EN 0
+#ifdef VB_APP_BRINGUP
+/* Board bring-up app (VB_APP=bringup): no network stack, WDG driven by the
+ * board helper (PRJCONF_WDG_EN stays 0 so platform_init does not own it). */
+#define PRJCONF_NET_EN 0
+#define PRJCONF_SYS_CTRL_EN 0
+#else
 #define PRJCONF_NET_EN 1
 #define PRJCONF_SYS_CTRL_EN 1
+#endif
 #endif

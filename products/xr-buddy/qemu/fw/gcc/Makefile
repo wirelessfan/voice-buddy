@@ -60,7 +60,16 @@ include $(ROOT_PATH)/gcc.mk
 # ----------------------------------------------------------------------------
 PROJECT := vb_qemu
 ifeq ($(NETWORK_ONLY),y)
-PROJECT := vb_network
+  # Shared-app composition (VB_APP): network = Wi-Fi/lwIP bring-up probe,
+  # bringup = board self-test (LED/keys/reset reason/WDG) with no network.
+  VB_APP ?= network
+  ifeq ($(VB_APP),bringup)
+    PROJECT := vb_bringup
+  else ifeq ($(VB_APP),network)
+    PROJECT := vb_network
+  else
+    $(error VB_APP must be network or bringup)
+  endif
 endif
 PRJ_ROOT_PATH := $(abspath ..)
 
@@ -84,6 +93,7 @@ endif
 
 DIRS_IGNORE := $(PRJ_ROOT_PATH)/gcc%
 DIRS_IGNORE += $(PRJ_ROOT_PATH)/board
+DIRS_IGNORE += $(PRJ_ROOT_PATH)/board/%
 DIRS_IGNORE += $(ROOT_PATH)/project/common/board/%
 
 DIRS_ALL := $(shell find $(PRJ_ROOT_PATH) $(ROOT_PATH)/project/common -type d)
@@ -101,19 +111,28 @@ ifneq ($(NETWORK_ONLY),y)
   INCLUDE_PATHS += -I$(VB_ROOT)/sdk/common/include
   SRCS += $(VB_ROOT)/products/xr-buddy/port/xr872_osal
 else
-  include $(VB_ROOT)/products/xr-buddy/port/xr872_network.mk
+  ifeq ($(VB_APP),bringup)
+    include $(VB_ROOT)/products/xr-buddy/port/xr872_bringup.mk
+    SRCS += $(VB_ROOT)/products/xr-buddy/app/bringup_main
+    PRJ_EXTRA_SYMBOLS += -DVB_APP_BRINGUP=1
+  else
+    include $(VB_ROOT)/products/xr-buddy/port/xr872_network.mk
+    SRCS += $(VB_ROOT)/products/xr-buddy/app/network_main
+  endif
   SRCS := $(filter-out $(PRJ_ROOT_PATH)/main $(PRJ_ROOT_PATH)/qtest%,$(SRCS))
   SRCS := $(filter-out $(PRJ_ROOT_PATH)/wific,$(SRCS))
   SRCS := $(filter-out $(ROOT_PATH)/project/common/apps/%,$(SRCS))
   SRCS := $(filter-out $(ROOT_PATH)/project/common/cmd/%,$(SRCS))
   SRCS := $(filter-out $(ROOT_PATH)/project/common/framework/sc_assistant_port,$(SRCS))
-  SRCS += $(VB_ROOT)/products/xr-buddy/app/network_main
 endif
 
 # Use build-local object paths: the same SDK can be built by the Windows QEMU
 # kit CI and Linux/WSL port builds without clobbering vendor/source objects.
+# The directory is keyed by backend, app and board profile: switching
+# VB_BOARD/VB_APP must recompile (the shared app/ and board sources differ per
+# profile), and a stale object from another profile must not be linked.
 ifeq ($(NETWORK_ONLY),y)
-VB_BUILD_DIR ?= .build-$(VB_NET_BACKEND)
+VB_BUILD_DIR ?= .build-$(VB_NET_BACKEND)-$(VB_APP)-$(if $(VB_BOARD_DEFINE),$(patsubst VB_BOARD_%,%,$(VB_BOARD_DEFINE)),qemu)
 vb_object = $(VB_BUILD_DIR)/$(subst /,_,$(subst :,_,$(1))).o
 OBJS := $(foreach src,$(SRCS),$(call vb_object,$(src)))
 define vb_compile
