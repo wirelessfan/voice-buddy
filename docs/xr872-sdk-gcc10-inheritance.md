@@ -58,6 +58,15 @@ make -C products/xr-buddy/qemu/fw/gcc \
 添加 `XR872_GCC10_COMPAT=y`。这个选项只放宽 GCC 10 对旧代码产生的已知诊断，
 不会关闭全局 `-Werror`。
 
+已验证的独立镜像命令是：
+
+```text
+make -C E:\\path\\to\\xr872-vb\\project\\demo\\hello_demo\\gcc ROOT_PATH=E:\\path\\to\\xr872-vb CC_DIR=E:\\path\\to\\xpack-arm-none-eabi-gcc-10.3.1-xr872-min\\bin XR872_GCC10_COMPAT=y -j1 lib
+```
+
+该命令在当前工具链上退出码为 `0`，生成的库会复制到镜像的 `lib/`。构建时
+可能看到旧 SDK 的 `find/grep` shell 兼容性提示，这些提示没有阻止库生成。
+
 ## 目录职责与继承流程
 
 1. 从 `xr872-vb` 克隆指定版本。
