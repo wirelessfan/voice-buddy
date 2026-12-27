@@ -468,5 +468,23 @@ check "workflow bump: kit installed from workflow commit" "${L:0:7}" "$(kit_fw)"
 check "workflow bump: no restart" "9" "$(restarts)"
 check "workflow bump: QEMU check ran" "$((checks + 5))" "$(count 'firmware regression passed')"
 
+# ---------------------------------------------------------------- 13. port source change triggers a kit; sdk/common markdown does not
+mkdir -p "$SIM/work/products/xr-buddy/port" "$SIM/work/sdk/common"
+echo "/* sim port */" >> "$SIM/work/products/xr-buddy/port/xr872_osal.c"
+M=$(commit "sim: xr-buddy port change")
+make_kit "$M" fw8 pass
+run
+check "port change: recorded" "$M" "$(state deployed_sha)"
+check "port change: kit installed from port commit" "${M:0:7}" "$(kit_fw)"
+check "port change: no restart" "9" "$(restarts)"
+check "port change: QEMU check ran" "$((checks + 6))" "$(count 'firmware regression passed')"
+
+echo "docs" > "$SIM/work/sdk/common/README.md"
+N=$(commit "sim: sdk common docs only")
+run
+check "sdk common docs only: recorded" "$N" "$(state deployed_sha)"
+check "sdk common docs only: kit unchanged" "${M:0:7}" "$(kit_fw)"
+check "sdk common docs only: no extra QEMU check" "$((checks + 6))" "$(count 'firmware regression passed')"
+
 echo "deploy_sim: $([ "$failures" -eq 0 ] && echo passed || echo "$failures FAILED")"
 [ "$failures" -eq 0 ]

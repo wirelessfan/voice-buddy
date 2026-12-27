@@ -1,10 +1,18 @@
-name: host regression (sdk/common + host-buddy)
+name: host regression (sdk/common + host-buddy + xr-buddy port)
 
 on:
   push:
     paths:
       - "sdk/common/**"
       - "products/host-buddy/**"
+      - "products/xr-buddy/port/**"
+      - "products/xr-buddy/config/**"
+      - "products/xr-buddy/tests/**"
+      - "products/xr-buddy/firmware/**"
+      - "products/xr-buddy/app/**"
+      - "products/xr-buddy/qemu/fw/gcc/Makefile"
+      - "products/xr-buddy/qemu/fw/qtest*"
+      - "products/xr-buddy/qemu/fw/qtest.h"
       - "products/linux-buddy/vps-gateway/**"
       - "tests/fixtures/voice-p0/**"
       - ".github/workflows/sdk-common.yml"
@@ -12,6 +20,14 @@ on:
     paths:
       - "sdk/common/**"
       - "products/host-buddy/**"
+      - "products/xr-buddy/port/**"
+      - "products/xr-buddy/config/**"
+      - "products/xr-buddy/tests/**"
+      - "products/xr-buddy/firmware/**"
+      - "products/xr-buddy/app/**"
+      - "products/xr-buddy/qemu/fw/gcc/Makefile"
+      - "products/xr-buddy/qemu/fw/qtest*"
+      - "products/xr-buddy/qemu/fw/qtest.h"
       - "products/linux-buddy/vps-gateway/**"
       - "tests/fixtures/voice-p0/**"
       - ".github/workflows/sdk-common.yml"
@@ -23,6 +39,15 @@ jobs:
       - uses: actions/checkout@v4
       - name: sdk/common host tests
         run: make -C sdk/common test
+
+  xr-port:
+    # XR872 port host tests: shared WiFi port and the OSAL port against the
+    # host fake of the vendor OS_* calls (tests/fake_sdk_os.c + tests/shim).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: xr-buddy port host tests
+        run: make -C products/xr-buddy/tests CC=gcc test
 
   gateway-contract:
     runs-on: ubuntu-latest

@@ -71,7 +71,8 @@ short() { printf '%s' "${1:0:7}"; }
 # old new -> the change classes, space separated: "gateway" when GitHub lists a runtime
 # file of the gateway (code, unit, deploy kit), "firmware:<sha>" when a file that
 # triggers xr-buddy-qemu.yml changed (non-doc files under products/xr-buddy/qemu/,
-# the ROM archive, or the workflow itself), with <sha> set to the latest commit in
+# products/xr-buddy/port/ or sdk/common/, the ROM archive, or the workflow
+# itself), with <sha> set to the latest commit in
 # old..new that touched those files so qemu-<sha> matches the published Release.
 # Documentation, tests and probes do not count.
 changed_sets() {
@@ -84,10 +85,14 @@ api, target, gateway_path, qemu_path = sys.argv[1:5]
 runtime = ("voice_gateway.py", "deploy_vps.sh", "voice-buddy-gateway.service", "deploy/")
 gateway = gateway_path + "/"
 firmware = qemu_path + "/"
+# the firmware build also compiles port/ and the common sources it links
+firmware_roots = (qemu_path + "/", "products/xr-buddy/port/", "sdk/common/")
 firmware_extra = ("tools/xr872-qemu-portable.zip", ".github/workflows/xr-buddy-qemu.yml")
 
 def is_firmware(name):
-    return (name.startswith(firmware) and not name.endswith(".md")) or name in firmware_extra
+    if name in firmware_extra:
+        return True
+    return any(name.startswith(root) for root in firmware_roots) and not name.endswith(".md")
 
 try:
     data = json.load(sys.stdin)

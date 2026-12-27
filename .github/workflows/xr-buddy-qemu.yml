@@ -14,12 +14,16 @@ on:
     paths:
       - "products/xr-buddy/qemu/**"
       - "!products/xr-buddy/qemu/**/*.md"
+      - "products/xr-buddy/port/**"
+      - "sdk/common/**"
       - "tools/xr872-qemu-portable.zip"
       - ".github/workflows/xr-buddy-qemu.yml"
   pull_request:
     paths:
       - "products/xr-buddy/qemu/**"
       - "!products/xr-buddy/qemu/**/*.md"
+      - "products/xr-buddy/port/**"
+      - "sdk/common/**"
       - "tools/xr872-qemu-portable.zip"
       - ".github/workflows/xr-buddy-qemu.yml"
   workflow_dispatch:
