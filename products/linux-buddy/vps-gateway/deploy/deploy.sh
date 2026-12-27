@@ -158,7 +158,10 @@ esac
 rm -f "$STATE_DIR/pending_sha"
 
 # 4. the tests run here, on the VPS, with the code about to be installed
-git -C "$REPO_DIR" checkout -q --detach "$target"
+if ! timeout 120 git -C "$REPO_DIR" checkout -q --detach "$target"; then
+    log "could not check out $(short "$target") (network); retrying on the next tick"
+    exit 0
+fi
 if ! (cd "$GATEWAY_DIR" && python3 -m unittest discover -s tests) > "$STATE_DIR/unittest.log" 2>&1; then
     log "unit tests failed: $(grep -E '^(FAILED|OK)' "$STATE_DIR/unittest.log" | tail -n 1)"
     echo "$target" > "$STATE_DIR/failed_sha"

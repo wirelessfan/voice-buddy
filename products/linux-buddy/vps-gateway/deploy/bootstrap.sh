@@ -22,7 +22,10 @@ fi
 if [ "$HERE" != "$DEPLOY_DIR" ]; then
     if [ ! -d "$REPO_DIR/.git" ]; then
         install -d -m 755 "$DEPLOY_ROOT"
-        git clone -q --filter=blob:none --sparse --depth 1 "$REPO_URL" "$REPO_DIR"
+        # Shallow and sparse. blob:limit keeps every small file of the head commit local,
+        # so the checkout in deploy.sh never needs a lazy fetch from GitHub (the link from
+        # the VPS to GitHub is unreliable); only blobs above 1 MB are left out.
+        git clone -q --filter=blob:limit=1m --sparse --depth 1 "$REPO_URL" "$REPO_DIR"
     fi
     git -C "$REPO_DIR" sparse-checkout set products/linux-buddy/vps-gateway
     git -C "$REPO_DIR" checkout -q main
