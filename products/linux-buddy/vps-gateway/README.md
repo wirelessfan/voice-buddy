@@ -122,9 +122,12 @@ bash products/linux-buddy/vps-gateway/deploy/bootstrap.sh
 
 State and logs live in `/var/lib/voice-buddy-deploy` (`deployed_sha`, `failed_sha`,
 `unittest.log`, `install.log`); follow the timer with
-`journalctl -u voice-buddy-deploy -f`. The VPS follows `main`: a manual install from
-another checkout is replaced the next time `main` changes a runtime file.
-`deploy/deploy.sh --force` redeploys the current head.
+`journalctl -u voice-buddy-deploy -f`. The timer runs the installed copy
+`/opt/voice-buddy-deploy/bin/deploy.sh`, not the file inside the checkout that the
+deploy itself rewrites; the copy is refreshed only after a successful deploy. The VPS
+follows `main`: a manual install from another checkout is replaced the next time
+`main` changes a runtime file. `/opt/voice-buddy-deploy/bin/deploy.sh --force`
+redeploys the current head.
 
 ## VPS install
 

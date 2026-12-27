@@ -11,13 +11,26 @@
 #
 #   deploy.sh [--force] [--ref <branch>]      --force redeploys the current head
 #
+# The timer runs the installed copy /opt/voice-buddy-deploy/bin/deploy.sh (bootstrap.sh
+# puts it there), which is refreshed from the checkout only after a successful deploy.
 # Environment overrides: REPO_SLUG, PUBLIC_BASE, STATE_DIR, INSTALL_ROOT, ENV_FILE.
 set -euo pipefail
 
 HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-GATEWAY_DIR=$(cd -- "$HERE/.." && pwd)
-REPO_DIR=${REPO_DIR:-$(cd -- "$GATEWAY_DIR/../../.." && pwd)}
 GATEWAY_PATH=products/linux-buddy/vps-gateway
+DEPLOY_ROOT=${DEPLOY_ROOT:-/opt/voice-buddy-deploy}
+BIN_DIR=$DEPLOY_ROOT/bin
+# The timer starts a copy of this script from BIN_DIR, outside the checkout: step 4
+# rewrites the checkout and bash reads scripts lazily, so the running file must not be
+# one that changes under it. Started from the checkout (bootstrap, manual runs), the
+# locations are derived from this file instead.
+if [ "$HERE" = "$BIN_DIR" ]; then
+    REPO_DIR=${REPO_DIR:-$DEPLOY_ROOT/repo}
+    GATEWAY_DIR=$REPO_DIR/$GATEWAY_PATH
+else
+    GATEWAY_DIR=$(cd -- "$HERE/.." && pwd)
+    REPO_DIR=${REPO_DIR:-$(cd -- "$GATEWAY_DIR/../../.." && pwd)}
+fi
 REF=main
 FORCE=0
 while [ $# -gt 0 ]; do
@@ -163,7 +176,7 @@ if ! wait_healthy; then
     rollback
     exit 1
 fi
-if ! python3 "$HERE/selfcheck.py" --base "$PUBLIC_BASE" --env "$ENV_FILE"; then
+if ! python3 "$GATEWAY_DIR/deploy/selfcheck.py" --base "$PUBLIC_BASE" --env "$ENV_FILE"; then
     rollback
     exit 1
 fi
@@ -174,3 +187,10 @@ echo "$target" > "$STATE_DIR/deployed_sha"
 rm -f "$STATE_DIR/failed_sha"
 rm -rf "$INSTALL_ROOT.prev"
 log "deployed $(short "$target")"
+
+# Refresh the installed copy of this script only after a successful deploy, so a
+# broken deploy kit can never replace the copy the timer runs.
+if [ "$HERE" != "$BIN_DIR" ] && [ -d "$BIN_DIR" ] && ! cmp -s "$HERE/deploy.sh" "$BIN_DIR/deploy.sh"; then
+    install -m 755 "$HERE/deploy.sh" "$BIN_DIR/deploy.sh"
+    log "deploy kit updated to $(short "$target")"
+fi

@@ -27,12 +27,14 @@ if [ "$HERE" != "$DEPLOY_DIR" ]; then
     git -C "$REPO_DIR" sparse-checkout set products/linux-buddy/vps-gateway
     git -C "$REPO_DIR" checkout -q main
 fi
-install -d -m 755 /var/lib/voice-buddy-deploy
+install -d -m 755 /var/lib/voice-buddy-deploy "$DEPLOY_ROOT/bin"
 install -m 644 "$DEPLOY_DIR/voice-buddy-deploy.service" "$DEPLOY_DIR/voice-buddy-deploy.timer" \
     /etc/systemd/system/
+# The timer runs this copy, not the file inside the checkout that deploy.sh rewrites.
+install -m 755 "$DEPLOY_DIR/deploy.sh" "$DEPLOY_ROOT/bin/deploy.sh"
 systemctl daemon-reload
 # The first deploy runs before the timer exists, so no timer instance can race it.
-bash "$DEPLOY_DIR/deploy.sh"
+bash "$DEPLOY_ROOT/bin/deploy.sh"
 status=$?
 systemctl enable --now voice-buddy-deploy.timer
 exit "$status"

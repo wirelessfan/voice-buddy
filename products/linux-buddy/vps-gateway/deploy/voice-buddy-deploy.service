@@ -6,7 +6,7 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/bash /opt/voice-buddy-deploy/repo/products/linux-buddy/vps-gateway/deploy/deploy.sh
+ExecStart=/usr/bin/bash /opt/voice-buddy-deploy/bin/deploy.sh
 User=root
 PrivateTmp=yes
 NoNewPrivileges=yes
