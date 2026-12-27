@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="820" viewBox="0 0 1400 820">
+  <defs><marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0,0 L10,3 L0,6 Z" fill="#40566f"/></marker><style>.title{font:700 28px sans-serif;fill:#132238}.h{font:700 18px sans-serif;fill:#132238}.t{font:15px sans-serif;fill:#26384d}.s{font:13px sans-serif;fill:#52667d}.box{stroke:#40566f;stroke-width:2;rx:14}.edge{stroke:#40566f;stroke-width:2.5;fill:none;marker-end:url(#a)}.num{font:700 16px sans-serif;fill:#40566f}</style></defs>
+  <rect width="1400" height="820" fill="#f7f9fc"/>
+  <text x="48" y="50" class="title">P0 二级分解｜XR872 / QEMU 设备端</text>
+  <text x="48" y="80" class="s">把唤醒后的语音片段转换成一个可重试、可校验、可回调的公网音频请求</text>
+  <rect x="50" y="130" width="280" height="560" class="box" fill="#e8f2ff"/>
+  <text x="75" y="170" class="h">1. 语音输入</text><text x="75" y="215" class="t">麦克风 / Codec</text><text x="75" y="245" class="t">AEC / VAD</text><text x="75" y="275" class="t">唤醒词 / VAD</text>
+  <rect x="75" y="330" width="230" height="125" rx="10" fill="#fff" stroke="#8aa8c5"/><text x="95" y="365" class="h">音频片段</text><text x="95" y="400" class="t">IMA ADPCM，8 / 16 kHz，单声道</text><text x="95" y="430" class="s">只上传唤醒后的短语音</text>
+  <rect x="390" y="130" width="300" height="560" class="box" fill="#eef6ff"/>
+  <text x="415" y="170" class="h">2. 公共协议层</text><text x="415" y="215" class="t">vb_session 状态机</text><text x="415" y="245" class="t">IDLE → LISTEN → UPLINK</text><text x="415" y="275" class="t">→ THINK → SPEAK</text>
+  <rect x="415" y="330" width="250" height="185" rx="10" fill="#fff" stroke="#8aa8c5"/><text x="435" y="365" class="h">音频元数据</text><text x="435" y="400" class="t">version / type</text><text x="435" y="428" class="t">device_id / session_id</text><text x="435" y="456" class="t">profile / seq / codec / sample_rate</text><text x="435" y="490" class="s">长度限制与 UTF-8 校验</text>
+  <rect x="750" y="130" width="300" height="560" class="box" fill="#f1f9ff"/>
+  <text x="775" y="170" class="h">3. HTTP transport</text><text x="775" y="215" class="t">lwIP socket / HTTP client</text><text x="775" y="245" class="t">公网 URL 配置</text><text x="775" y="275" class="t">Bearer 设备 token</text>
+  <rect x="775" y="330" width="250" height="185" rx="10" fill="#fff" stroke="#8aa8c5"/><text x="795" y="365" class="h">请求处理</text><text x="795" y="400" class="t">DNS / TCP connect</text><text x="795" y="428" class="t">POST /voice-buddy/v1/audio</text><text x="795" y="456" class="t">超时与有限重试</text><text x="795" y="490" class="s">失败回到 LISTEN</text>
+  <rect x="1110" y="130" width="240" height="560" class="box" fill="#f5fbff"/>
+  <text x="1135" y="170" class="h">4. 回答输出</text><text x="1135" y="215" class="t">校验 chat_result</text><text x="1135" y="245" class="t">session_id / seq</text><text x="1135" y="275" class="t">answer</text>
+  <rect x="1135" y="330" width="190" height="150" rx="10" fill="#fff" stroke="#8aa8c5"/><text x="1155" y="365" class="h">回调</text><text x="1155" y="400" class="t">串口打印</text><text x="1155" y="430" class="t">后续接 TTS</text><text x="1155" y="460" class="s">播放完成 → LISTEN</text>
+  <path d="M330 390 H390" class="edge"/><text x="342" y="370" class="num">1</text><path d="M690 390 H750" class="edge"/><text x="702" y="370" class="num">2</text><path d="M1050 390 H1110" class="edge"/><text x="1062" y="370" class="num">3</text>
+  <rect x="50" y="730" width="1300" height="52" rx="10" fill="#132238"/><text x="75" y="763" style="font:15px sans-serif;fill:#dce8f5">设备端只保存公网 endpoint 与 token，不需要私网路由、端口映射或专用隧道。</text>
+</svg>

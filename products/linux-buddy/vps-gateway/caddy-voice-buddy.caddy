@@ -1,0 +1,5 @@
+# Add this block inside the VPS public Caddy site.
+# The device endpoint is http://<vps-public-host>/voice-buddy/v1/chat.
+handle_path /voice-buddy/* {
+    reverse_proxy 127.0.0.1:18082
+}

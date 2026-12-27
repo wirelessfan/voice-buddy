@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="860" viewBox="0 0 1500 860">
+  <defs><marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0,0 L10,3 L0,6 Z" fill="#40566f"/></marker><style>.title{font:700 28px sans-serif;fill:#132238}.h{font:700 18px sans-serif;fill:#132238}.t{font:15px sans-serif;fill:#26384d}.s{font:13px sans-serif;fill:#52667d}.box{stroke:#40566f;stroke-width:2;rx:14}.edge{stroke:#40566f;stroke-width:2.5;fill:none;marker-end:url(#a)}.tag{font:700 14px sans-serif;fill:#fff}</style></defs>
+  <rect width="1500" height="860" fill="#f7f9fc"/>
+  <text x="48" y="50" class="title">voice-buddy P0 音频上传链路</text>
+  <text x="48" y="80" class="s">本地只做唤醒和采集，远端完成 ASR 与模型问答，文本接口仍作为回归和降级通道</text>
+  <rect x="50" y="135" width="260" height="540" class="box" fill="#e8f2ff"/>
+  <text x="75" y="175" class="h">设备端轻量处理</text>
+  <text x="75" y="220" class="t">麦克风 / Codec</text><text x="75" y="250" class="t">固定唤醒词</text><text x="75" y="280" class="t">能量 VAD</text><text x="75" y="310" class="t">端点检测</text>
+  <rect x="75" y="360" width="210" height="160" rx="10" fill="#fff" stroke="#8aa8c5"/><text x="95" y="395" class="h">IMA ADPCM</text><text x="95" y="428" class="t">4 bit / 8 或 16 kHz</text><text x="95" y="456" class="t">单声道</text><text x="95" y="484" class="t">最大 8 秒</text><text x="95" y="512" class="s">约 32 / 64 KiB</text>
+  <rect x="370" y="135" width="280" height="540" class="box" fill="#eef6ff"/>
+  <text x="395" y="175" class="h">设备会话层</text><text x="395" y="220" class="t">CAPTURE_AUDIO</text><text x="395" y="250" class="t">UPLOAD_AUDIO</text><text x="395" y="280" class="t">WAIT_RESULT</text>
+  <rect x="395" y="360" width="230" height="160" rx="10" fill="#fff" stroke="#8aa8c5"/><text x="415" y="395" class="h">请求元数据</text><text x="415" y="428" class="t">session_id / seq</text><text x="415" y="456" class="t">codec / rate / channels</text><text x="415" y="484" class="t">Bearer token</text><text x="415" y="512" class="s">失败回到 LISTEN</text>
+  <rect x="710" y="135" width="300" height="540" class="box" fill="#eaf8ef"/>
+  <text x="735" y="175" class="h">VPS 公网网关</text><text x="735" y="220" class="t">Caddy /voice-buddy/*</text><text x="735" y="250" class="t">POST /v1/audio</text>
+  <rect x="735" y="360" width="250" height="160" rx="10" fill="#fff" stroke="#82b79a"/><text x="755" y="395" class="h">安全与协议边界</text><text x="755" y="428" class="t">token / 长度 / 格式</text><text x="755" y="456" class="t">音频生命周期内存处理</text><text x="755" y="484" class="t">超时 → 502</text><text x="755" y="512" class="s">不记录原始音频</text>
+  <rect x="1070" y="135" width="250" height="540" class="box" fill="#fff3e5"/>
+  <text x="1095" y="175" class="h">远端 AI 流水线</text><text x="1095" y="220" class="t">ADPCM 解码</text><text x="1095" y="250" class="t">ASR 识别文本</text><text x="1095" y="280" class="t">模型生成短回答</text>
+  <rect x="1095" y="360" width="200" height="160" rx="10" fill="#fff" stroke="#d3ad7c"/><text x="1115" y="395" class="h">voice_result</text><text x="1115" y="428" class="t">transcript</text><text x="1115" y="456" class="t">session_id / seq</text><text x="1115" y="484" class="t">answer</text><text x="1115" y="512" class="s">短文本返回</text>
+  <rect x="1380" y="135" width="80" height="540" class="box" fill="#f7f7f7"/>
+  <text x="1398" y="175" class="h">输出</text><text x="1398" y="230" class="t">串口</text><text x="1398" y="265" class="t">TTS</text><text x="1398" y="300" class="t">LISTEN</text>
+  <path d="M310 400 H370" class="edge"/><path d="M650 400 H710" class="edge"/><path d="M1010 400 H1070" class="edge"/><path d="M1320 400 H1380" class="edge"/>
+  <rect x="50" y="720" width="1410" height="70" rx="12" fill="#132238"/><text x="75" y="752" style="font:15px sans-serif;fill:#dce8f5">成本收益：设备去掉开放词汇 ASR 模型，降低 RAM、Flash、CPU 和功耗压力。带宽用 ADPCM 降低，云端成本按音频分钟数与模型 token 配额控制。</text><text x="75" y="777" style="font:15px sans-serif;fill:#dce8f5">隐私边界：原始音频默认只存在请求生命周期内，生产必须启用 HTTPS、设备级凭据和明确的保留策略。</text>
+</svg>

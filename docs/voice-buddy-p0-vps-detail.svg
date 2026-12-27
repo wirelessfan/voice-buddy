@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="820" viewBox="0 0 1400 820">
+  <defs><marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0,0 L10,3 L0,6 Z" fill="#40566f"/></marker><style>.title{font:700 28px sans-serif;fill:#132238}.h{font:700 18px sans-serif;fill:#132238}.t{font:15px sans-serif;fill:#26384d}.s{font:13px sans-serif;fill:#52667d}.box{stroke:#40566f;stroke-width:2;rx:14}.edge{stroke:#40566f;stroke-width:2.5;fill:none;marker-end:url(#a)}</style></defs>
+  <rect width="1400" height="820" fill="#f7f9fc"/>
+  <text x="48" y="50" class="title">P0 二级分解｜VPS 公网网关</text>
+  <text x="48" y="80" class="s">公网入口只负责路由，业务网关负责协议边界、远端 ASR 和模型适配，密钥留在 VPS</text>
+  <rect x="50" y="130" width="300" height="570" class="box" fill="#eaf8ef"/>
+  <text x="75" y="170" class="h">1. 公网入口</text><text x="75" y="215" class="t">VPS 公网 IP / 域名</text><text x="75" y="245" class="t">Caddy :80 / :443</text><text x="75" y="275" class="t">/voice-buddy/*</text>
+  <rect x="75" y="330" width="250" height="155" rx="10" fill="#fff" stroke="#82b79a"/><text x="95" y="365" class="h">路由规则</text><text x="95" y="400" class="t">strip /voice-buddy</text><text x="95" y="428" class="t">proxy → 127.0.0.1:18082</text><text x="95" y="462" class="s">生产使用 HTTPS</text>
+  <rect x="430" y="130" width="330" height="570" class="box" fill="#f0fbf3"/>
+  <text x="455" y="170" class="h">2. voice-buddy-gateway</text><text x="455" y="215" class="t">Python ThreadingHTTPServer</text><text x="455" y="245" class="t">/healthz</text><text x="455" y="275" class="t">/v1/audio + /v1/chat</text>
+  <rect x="455" y="330" width="280" height="210" rx="10" fill="#fff" stroke="#82b79a"/><text x="475" y="365" class="h">协议边界</text><text x="475" y="400" class="t">音频长度与编码限制</text><text x="475" y="428" class="t">JSON 元数据校验</text><text x="475" y="456" class="t">Bearer token 校验</text><text x="475" y="484" class="t">ASR / 模型超时 → 502</text><text x="475" y="516" class="s">返回 transcript + session_id + seq + answer</text>
+  <rect x="840" y="130" width="300" height="570" class="box" fill="#fff3e5"/>
+  <text x="865" y="170" class="h">3. 远端 ASR + 模型</text><text x="865" y="215" class="t">ASR 适配器</text><text x="865" y="245" class="t">阿里云百炼兼容 API</text><text x="865" y="275" class="t">未来豆包 / WorkBuddy</text>
+  <rect x="865" y="330" width="250" height="160" rx="10" fill="#fff" stroke="#d3ad7c"/><text x="885" y="365" class="h">流水线调用</text><text x="885" y="400" class="t">ASR transcript → prompt</text><text x="885" y="428" class="t">短回答限制</text><text x="885" y="456" class="t">ASR / 模型错误归一化</text>
+  <rect x="1210" y="130" width="140" height="570" class="box" fill="#f7f7f7"/>
+  <text x="1230" y="170" class="h">4. 运维</text><text x="1230" y="220" class="t">systemd</text><text x="1230" y="255" class="t">日志</text><text x="1230" y="290" class="t">健康检查</text><text x="1230" y="325" class="t">限流</text><text x="1230" y="360" class="t">配额</text><text x="1230" y="395" class="t">备份</text>
+  <path d="M350 390 H430" class="edge"/><path d="M760 390 H840" class="edge"/><path d="M1140 390 H1210" class="edge"/>
+  <rect x="50" y="730" width="1300" height="52" rx="10" fill="#132238"/><text x="75" y="763" style="font:15px sans-serif;fill:#dce8f5">P0 不部署私有隧道或穿透服务。公网 Caddy 路由和本机 gateway 是唯一服务路径。</text>
+</svg>

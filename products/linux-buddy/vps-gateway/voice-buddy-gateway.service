@@ -1,0 +1,22 @@
+[Unit]
+Description=voice-buddy text gateway
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=voicebuddy
+Group=voicebuddy
+WorkingDirectory=/opt/voice-buddy-gateway
+EnvironmentFile=/etc/voice-buddy/gateway.env
+ExecStart=/usr/bin/python3 /opt/voice-buddy-gateway/voice_gateway.py
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/log/voice-buddy
+
+[Install]
+WantedBy=multi-user.target

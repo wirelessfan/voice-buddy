@@ -49,7 +49,7 @@ SDK 中 `HAL_GPIO_*` / `HAL_TIMER_*` / `HAL_WDG_*` / `HAL_I2C_*` / `HAL_ADC_*` /
 5. **虚拟网卡联网自检**（`fw/qtest_net.c` + `fw/wific.c`）：
    - 初始化 `xr872-wific` 驱动，配置 RX/TX 环与 IRQ 29，挂 lwIP `wl` netif，DHCP 获取 `10.0.2.15`（失败时回退静态 `10.0.2.15/24`）
    - 执行 `SCAN` / `CONNECT` 控制面命令并校验 `CONNECTED`
-   - 通过 lwIP socket 连接 `10.0.2.2:18080`（QEMU user 网络映射到主机 `127.0.0.1:18080` 的 `mock_ai.py`），发送 `POST /v1/chat` 并校验 HTTP `200 OK` 与响应中的 `pong`，同时确认 WIFIC 中断已触发
+   - 通过 lwIP socket 连接 `10.0.2.2:18080`（QEMU user 网络映射到主机 `127.0.0.1:18080` 的 `mock_ai.py`），发送 `POST /v1/chat` 并校验 `chat_result.answer`，同时确认 WIFIC 中断已触发
 
 失败位掩码（`qtest.h`）：`PLAY=0x1, RECORD=0x2, TONE=0x4(保留), TIMER=0x10, WDG=0x20, GPIO=0x40, I2C=0x80, ADC=0x100, RTC=0x200, SPI=0x400, PWM=0x800, I2S=0x1000, SD=0x4000, NET=0x8000`。
 全部通过打印 `[qtest] passed (result 0x0)` 并以 `EXITCODE=0` 退出（失败时 semihosting 退出码为结果掩码，如 I2C 失败 `EXITCODE=128`）。
@@ -59,6 +59,74 @@ SDK 中 `HAL_GPIO_*` / `HAL_TIMER_*` / `HAL_WDG_*` / `HAL_I2C_*` / `HAL_ADC_*` /
 ### 本仓库开发环境
 
 前置：MinGW 构建的 QEMU（`D:\bw\qemu-riscv-ext\build-mingw-xr872\qemu-system-arm.exe`）、ROM 镜像（默认 `$TEMP/vb-rom/xr872_rom.bin`）、MSYS2 `mingw64/bin` 在 PATH（`run-qtest.sh` 会自动加入）；QEMU 构建目录下需有 `libslirp-0.dll`（以及 MinGW 依赖 DLL）。`run-qtest.sh/.bat` 会自动启动 `mock_ai.py` 模拟 AI 网关并给 QEMU 传入 `-netdev user,id=net0`。
+
+可以把 qtest 的网关响应连接到 VPS 公网 URL。设备侧只需要配置这个 URL，
+不需要 WireGuard、NAT 穿透或 `10.0.x.x` 地址：
+
+```bash
+export MOCK_AI_UPSTREAM=http://123.56.217.104/voice-buddy/v1/chat
+```
+
+```bash
+bash products/xr-buddy/qemu/run-qtest.sh
+```
+
+此模式会让 QEMU 的 `/v1/chat` 请求先经过本机 mock，再透传到 VPS 公网
+`voice-buddy-gateway`。qtest 仍检查 HTTP 200、回答字段和 WIFIC 中断。
+
+### 远端 ASR 方向
+
+下一阶段设备不再运行开放词汇 ASR。设备只做唤醒词、能量 VAD、端点检测和
+IMA ADPCM 编码，然后将短语音上传到公网接口：
+
+```text
+POST http://<vps-public-host>/voice-buddy/v1/audio
+Content-Type: audio/x-ima-adpcm
+X-VB-Codec: ima_adpcm
+X-VB-Profile: standard
+X-VB-Sample-Rate: 16000
+X-VB-Channels: 1
+```
+
+产品可以把 `X-VB-Profile` 设置为 `low_cost` 并使用 8000 Hz。低成本档的 8 kHz
+语音带宽约 32 kbps，标准档的 16 kHz 约 64 kbps。两档共用同一个音频协议和
+gateway 入口。
+
+音频协议和 `voice_result` 响应见
+[`docs/voice-buddy-p0-audio-protocol.md`](../../../docs/voice-buddy-p0-audio-protocol.md)。
+当前 QEMU 便携固件仍是文本网关回归固件，远端 ASR 音频接口尚未接入该 AXF。
+
+### 稳定性回归
+
+公网 gateway 可访问时，可以重复检查会话和序列号是否稳定，并验证上游不可达
+时 mock 返回 `502`：
+
+```bash
+python products/xr-buddy/qemu/test-vps-gateway.py \
+  --url http://123.56.217.104/voice-buddy/v1/chat --count 30 \
+  --check-unavailable
+```
+
+`run-qtest.sh` 也支持在 Git Bash 下直接使用 Windows QEMU。脚本会把 POSIX
+路径转换为 Windows 原生路径后再传给 QEMU。若从 WSL 启动 Windows QEMU，mock
+服务和 QEMU 可能处于不同网络栈，建议改用 Git for Windows Bash。
+
+便携包中的 `fw/vb_qemu.axf` 是早期 qtest 固件，发送旧的
+`model/messages` 请求。`mock_ai.py` 会在主机边界把它转换成 P0 的
+`version/type/session_id/seq/text` 请求，再把 VPS 的简短答案带回。使用完整
+XR872 SDK 重编译的新固件后，P0 请求会直接透传，不需要这层兼容。
+
+本地重新编译还需要完整 XR872 SDK 的 ROM 资料，尤其是 `rom_symbol.ld` 与配套
+ROM 库。仓库内的精简工具链可以编译公开源码，但不能凭它替代未随公开 SDK
+提供的专有 ROM 资料。当前可重复的回归基线是 `tools/xr872-qemu-portable.zip`
+中的预构建固件和 QEMU。
+
+脚本默认传入 `-accel tcg,tb-size=64`，避免 Windows 页面文件较小时 QEMU 尝试申请 1 GiB TCG code buffer。可以用 `QEMU_ACCEL_ARGS` 覆盖：
+
+```bat
+set QEMU_ACCEL_ARGS=-accel tcg,tb-size=256
+products\xr-buddy\qemu\run-qtest.bat
+```
 
 ```bash
 bash products/xr-buddy/qemu/run-qtest.sh
