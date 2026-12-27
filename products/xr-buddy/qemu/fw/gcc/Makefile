@@ -106,11 +106,19 @@ VB_ROOT ?= $(abspath $(PRJ_ROOT_PATH)/../../../..)
 ifneq ($(NETWORK_ONLY),y)
   # Preserve the shipped full peripheral/audio/voice P0 QEMU test path.
   # The OSAL self-test (qtest_osal.c) links the real XR872 OSAL port
-  # (port/xr872_osal.c) on top of the SDK FreeRTOS primitives.
+  # (port/xr872_osal.c) on top of the SDK FreeRTOS primitives; the audio-port
+  # self-test (qtest_audio_port.c) links port/xr872_audio.c and the common
+  # pipe (vb_pipe/vb_vad/vb_adpcm) on the real codec.
+  # Cross-tree sources are compiled into the build-local object directory: the
+  # same sdk/common sources also host-compile (x86 .o) in sdk/common/.
   INCLUDE_PATHS += -I$(VB_ROOT)/products/xr-buddy/port -I$(VB_ROOT)/products/xr-buddy/config
   INCLUDE_PATHS += -I$(VB_ROOT)/sdk/common/include
-  SRCS += $(VB_ROOT)/products/xr-buddy/port/xr872_osal
+  VB_XSRCS := $(VB_ROOT)/products/xr-buddy/port/xr872_osal
+  VB_XSRCS += $(VB_ROOT)/products/xr-buddy/port/xr872_audio
+  VB_XSRCS += $(VB_ROOT)/sdk/common/src/vb_pipe $(VB_ROOT)/sdk/common/src/vb_vad
+  VB_XSRCS += $(VB_ROOT)/sdk/common/src/vb_adpcm
 else
+  VB_XSRCS :=
   ifeq ($(VB_APP),bringup)
     include $(VB_ROOT)/products/xr-buddy/port/xr872_bringup.mk
     SRCS += $(VB_ROOT)/products/xr-buddy/app/bringup_main
@@ -142,7 +150,19 @@ $(call vb_object,$(1)): $(firstword $(wildcard $(1).c $(1).S $(1).s))
 endef
 $(foreach src,$(SRCS),$(eval $(call vb_compile,$(src))))
 else
-OBJS := $(addsuffix .o,$(SRCS))
+# qtest build: project objects live next to their sources (SDK convention); the
+# cross-tree sources declared in VB_XSRCS (port/audio/common) are compiled into
+# the build-local directory so they never collide with host builds.
+VB_BUILD_DIR ?= .build-qtest
+vb_object = $(VB_BUILD_DIR)/$(subst /,_,$(subst :,_,$(1))).o
+VB_XOBJS := $(foreach src,$(VB_XSRCS),$(call vb_object,$(src)))
+define vb_xcompile
+$(call vb_object,$(1)): $(firstword $(wildcard $(1).c $(1).S $(1).s))
+	@mkdir -p $$(dir $$@)
+	$$(Q)$$(CC) $$(CC_FLAGS) $$(CC_SYMBOLS) -std=gnu99 $$(INCLUDE_PATHS) -MMD -MP -o $$@ $$<
+endef
+$(foreach src,$(VB_XSRCS),$(eval $(call vb_xcompile,$(src))))
+OBJS := $(addsuffix .o,$(SRCS)) $(VB_XOBJS)
 VB_NET_OBJ := $(filter %/qtest_net.o,$(OBJS))
 endif
 

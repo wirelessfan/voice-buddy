@@ -110,6 +110,9 @@ int vb_qtest_run(void)
     if (vb_qtest_osal_run() != 0) {
         result |= VB_QTEST_OSAL_FAIL;
     }
+    if (vb_qtest_audio_port_run() != 0) {
+        result |= VB_QTEST_AUDIO_PORT_FAIL;
+    }
     if (vb_qtest_net_run() != 0) {
         result |= VB_QTEST_NET_FAIL;
     }

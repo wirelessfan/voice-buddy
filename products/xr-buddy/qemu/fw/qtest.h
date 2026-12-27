@@ -30,6 +30,7 @@
 #define VB_QTEST_SD_FAIL        (1u << 14)
 #define VB_QTEST_NET_FAIL       (1u << 15)
 #define VB_QTEST_OSAL_FAIL      (1u << 16)
+#define VB_QTEST_AUDIO_PORT_FAIL (1u << 17)
 
 /* stream format and tone shared by both checks */
 #define VB_QTEST_SAMPLE_RATE    16000u
@@ -79,6 +80,9 @@ int vb_qtest_net_run(void);
 
 /* qtest_osal.c: XR872 OSAL port on real SDK FreeRTOS primitives, 0 on success */
 int vb_qtest_osal_run(void);
+
+/* qtest_audio_port.c: XR872 audio port (snd_pcm + codec DMA) -> vb_pipe, 0 on success */
+int vb_qtest_audio_port_run(void);
 
 int vb_qtest_run(void);
 
