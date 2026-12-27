@@ -1,33 +1,503 @@
 #!/usr/bin/env python3
-"""Small voice-buddy VPS text gateway.
+"""voice-buddy VPS gateway (P0).
 
-The service intentionally keeps the device contract independent from the model
-provider. It accepts a completed ASR question and returns one short answer.
-Audio streaming, TTS and long-term memory are separate milestones.
+Endpoints, as seen behind Caddy's ``/voice-buddy/*`` prefix strip:
+
+  GET  /healthz   process liveness only (never checks upstreams)
+  GET  /metrics   Prometheus text; only with ``Authorization: Bearer $VB_ADMIN_TOKEN``
+  POST /v1/chat   completed ASR text -> short answer (QEMU regression, fallback channel)
+  POST /v1/audio  IMA ADPCM utterance -> remote ASR -> short answer (voice_result)
+
+The device contract (docs/voice-buddy-p0-audio-protocol.md and
+docs/vps-audio-asr-requirements.md) never exposes provider fields: ASR and model
+providers are selected by environment and adapted behind small functions.
+Configuration is read from the environment at request time (``gateway.env`` via
+the systemd unit); secrets never appear in responses or ordinary logs.
+
+Standard library only, Python >= 3.8: HTTP server, a headerless IMA ADPCM
+decoder and a minimal RFC 6455 WebSocket client for the streaming ASR upstream.
+Streaming audio to the device, TTS and long-term memory are separate milestones
+(docs/voice-buddy-cloud-gateway-design.md).
 """
+import base64
+import hashlib
+import hmac
 import json
 import logging
 import os
+import re
+import socket
+import ssl
+import struct
+import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 LOG = logging.getLogger("voice-buddy-gateway")
-MAX_BODY = 4096
-MAX_TEXT = 192
+SERVER_VERSION = "voice-buddy-gateway/0.2"
 PROTO_VERSION = 1
+MAX_BODY = 4096   # /v1/chat JSON envelope
+MAX_TEXT = 192    # bytes of user text accepted by /v1/chat
+MAX_TRANSCRIPT = 512
+MAX_DRAIN = 1024 * 1024   # largest unrejected body we read-and-drop before answering an error
+
+# /v1/audio limits from the P0 contract: profile -> (sample_rate, max payload bytes).
+AUDIO_PROFILES = {"low_cost": (8000, 49152), "standard": (16000, 81920)}
+AUDIO_MAX_DURATION_MS = 8000
+AUDIO_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
+WS_URL_DEFAULT = "wss://dashscope.aliyuncs.com/api-ws/v1/inference"
 
 
-def json_response(handler, status, payload):
-    data = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    handler.send_response(status)
-    handler.send_header("Content-Type", "application/json; charset=utf-8")
-    handler.send_header("Content-Length", str(len(data)))
-    handler.end_headers()
-    handler.wfile.write(data)
+# --------------------------------------------------------------------------- helpers
+class ApiError(Exception):
+    """Carries the HTTP status, the stable ``error`` code and a safe ``detail``."""
+
+    def __init__(self, status, error, detail=""):
+        super().__init__(detail)
+        self.status = status
+        self.error = error
+        self.detail = detail
 
 
+class AsrError(Exception):
+    """ASR adapter failure (provider, configuration or transport)."""
+
+
+class AsrTimeout(AsrError):
+    """ASR exceeded VB_ASR_TIMEOUT."""
+
+
+class AsrEmpty(AsrError):
+    """Provider returned no usable transcript; the model must not be called."""
+
+
+def env_flag(name):
+    return os.environ.get(name, "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def env_float(name, default):
+    try:
+        return float(os.environ.get(name, "") or default)
+    except ValueError:
+        return float(default)
+
+
+def millis(seconds):
+    return int(round(seconds * 1000))
+
+
+def clean_text(text, limit):
+    """Collapse whitespace, drop non-printables and cap the length (defence in depth)."""
+    text = "".join(ch for ch in str(text) if ch.isprintable())
+    return " ".join(text.split())[:limit]
+
+
+def bearer_matches(presented, expected):
+    """Constant-time check of ``Authorization`` against ``Bearer <expected>``."""
+    return bool(expected) and hmac.compare_digest(presented.encode("utf-8"), ("Bearer " + expected).encode("utf-8"))
+
+
+class Metrics:
+    """In-process counters and summary sums, rendered as Prometheus text.
+
+    One instance per process; safe to use from the server's request threads.
+    Values reset on restart, which is acceptable for a single-process P0 gateway.
+    """
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._counters = {}
+        self._sums = {}
+
+    @staticmethod
+    def _key(labels):
+        return tuple(sorted((k, str(v)) for k, v in labels.items()))
+
+    def add(self, name, value, **labels):
+        key = (name, self._key(labels))
+        with self._lock:
+            self._counters[key] = self._counters.get(key, 0) + value
+
+    def inc(self, name, **labels):
+        self.add(name, 1, **labels)
+
+    def observe(self, name, value, **labels):
+        key = (name, self._key(labels))
+        with self._lock:
+            total, count = self._sums.get(key, (0.0, 0))
+            self._sums[key] = (total + float(value), count + 1)
+
+    def render(self):
+        lines = []
+        with self._lock:
+            for (name, labels), value in sorted(self._counters.items()):
+                lines.append(self._line(name, labels, value))
+            for (name, labels), (total, count) in sorted(self._sums.items()):
+                lines.append(self._line(name + "_sum", labels, total))
+                lines.append(self._line(name + "_count", labels, count))
+        return "\n".join(lines) + "\n" if lines else ""
+
+    @staticmethod
+    def _line(name, labels, value):
+        rendered = ",".join('%s="%s"' % (k, v) for k, v in labels)
+        return "%s%s %s" % (name, "{" + rendered + "}" if rendered else "", value)
+
+
+METRICS = Metrics()
+
+# Per-device audio quota for the current UTC day: {(device_id, yyyymmdd): seconds}.
+_QUOTA_LOCK = threading.Lock()
+_QUOTA = {}
+
+
+def quota_exceeded(device_id, duration_ms):
+    """Reserve ``duration_ms`` against VB_DEVICE_QUOTA_AUDIO_SECONDS_PER_DAY (0 = unlimited)."""
+    limit = env_float("VB_DEVICE_QUOTA_AUDIO_SECONDS_PER_DAY", 0.0)
+    if limit <= 0:
+        return False
+    today = time.strftime("%Y%m%d", time.gmtime())
+    with _QUOTA_LOCK:
+        for key in [key for key in _QUOTA if key[1] != today]:
+            del _QUOTA[key]
+        key = (device_id, today)
+        used = _QUOTA.get(key, 0.0)
+        if used + duration_ms / 1000.0 > limit:
+            return True
+        _QUOTA[key] = used + duration_ms / 1000.0
+        return False
+
+
+# --------------------------------------------------------------------------- audio
+# Classic IMA (Intel/DVI) ADPCM tables: 89 step sizes and the per-code index delta.
+_IMA_STEPS = (7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45,
+              50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253,
+              279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166,
+              1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428,
+              4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289,
+              16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767)
+_IMA_INDEX = (-1, -1, -1, -1, 2, 4, 6, 8)   # indexed by the low three bits of the code
+
+
+def ima_adpcm_decode(data, state=(0, 0)):
+    """Decode a headerless continuous IMA ADPCM stream to mono PCM16 (little endian).
+
+    Wire format (the G6 contract, docs/voice-buddy-p0-audio-protocol.md): classic
+    Intel/IMA algorithm, 4 bits per sample, no block headers, initial predictor 0 and
+    step index 0, and the first sample of every byte in bits 7..4 (high nibble first).
+    This is byte-for-byte the stream ``audioop.lin2adpcm(pcm, 2, None)`` produces, so
+    device encoders can be checked against the Python standard library. ``state`` is
+    ``(predictor, step_index)``. Returns ``(pcm16_bytes, state)``.
+    """
+    predictor, index = state
+    out = bytearray(len(data) * 4)
+    pos = 0
+    for byte in data:
+        for code in (byte >> 4, byte & 0x0F):
+            step = _IMA_STEPS[index]
+            diff = step >> 3
+            if code & 4:
+                diff += step
+            if code & 2:
+                diff += step >> 1
+            if code & 1:
+                diff += step >> 2
+            predictor += -diff if code & 8 else diff
+            predictor = -32768 if predictor < -32768 else (32767 if predictor > 32767 else predictor)
+            index += _IMA_INDEX[code & 0x07]
+            index = 0 if index < 0 else (88 if index > 88 else index)
+            struct.pack_into("<h", out, pos, predictor)
+            pos += 2
+    return bytes(out), (predictor, index)
+
+
+# --------------------------------------------------------------------------- websocket
+class WsError(Exception):
+    """WebSocket transport or handshake failure."""
+
+
+class WsClient:
+    """Minimal RFC 6455 client: handshake, masked text/binary frames, ping/pong, close.
+
+    No extensions, no compression. ``recv_message()`` returns str for text frames,
+    bytes for binary frames and None once the peer sends a close frame. Blocking;
+    the socket timeout applies to every send and receive.
+    """
+
+    GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+    MAX_FRAME = 16 * 1024 * 1024
+
+    def __init__(self, url, headers=None, timeout=15.0):
+        parts = urllib.parse.urlsplit(url)
+        if parts.scheme not in ("ws", "wss") or not parts.hostname:
+            raise WsError("unsupported WebSocket URL")
+        self.secure = parts.scheme == "wss"
+        self.host = parts.hostname
+        self.port = parts.port or (443 if self.secure else 80)
+        self.path = parts.path or "/"
+        if parts.query:
+            self.path += "?" + parts.query
+        self.headers = dict(headers or {})
+        self.timeout = timeout
+        self.sock = None
+
+    @classmethod
+    def accept_key(cls, key):
+        digest = hashlib.sha1((key + cls.GUID).encode("ascii")).digest()
+        return base64.b64encode(digest).decode("ascii")
+
+    @staticmethod
+    def _xor_mask(data, mask):
+        """RFC 6455 masking: byte i is XORed with mask[i % 4]."""
+        if not data:
+            return b""
+        length = len(data)
+        padded = ((length + 3) // 4) * 4
+        # Zero-pad at the end so data byte i meets mask byte i % 4 (padding at the front
+        # would rotate the mask by length % 4 and corrupt frames whose size is not a multiple of 4).
+        value = int.from_bytes(data + b"\x00" * (padded - length), "big") ^ int.from_bytes(mask * (padded // 4), "big")
+        return value.to_bytes(padded, "big")[:length]
+
+    @classmethod
+    def encode_frame(cls, opcode, payload):
+        """Client frames are always masked: header + 4-byte mask + masked payload."""
+        mask = os.urandom(4)
+        length = len(payload)
+        header = bytes([0x80 | opcode])
+        if length < 126:
+            header += bytes([0x80 | length])
+        elif length < 65536:
+            header += bytes([0x80 | 126]) + struct.pack(">H", length)
+        else:
+            header += bytes([0x80 | 127]) + struct.pack(">Q", length)
+        return header + mask + cls._xor_mask(payload, mask)
+
+    @classmethod
+    def read_frame(cls, read_exact):
+        """Parse one frame using ``read_exact(n)``; returns (fin, opcode, payload)."""
+        first, second = read_exact(2)
+        fin, opcode, masked, length = bool(first & 0x80), first & 0x0F, bool(second & 0x80), second & 0x7F
+        if length == 126:
+            length = struct.unpack(">H", read_exact(2))[0]
+        elif length == 127:
+            length = struct.unpack(">Q", read_exact(8))[0]
+        if length > cls.MAX_FRAME:
+            raise WsError("frame too large: %d bytes" % length)
+        mask = read_exact(4) if masked else None
+        payload = read_exact(length)
+        return fin, opcode, cls._xor_mask(payload, mask) if mask else payload
+
+    def connect(self):
+        try:
+            sock = socket.create_connection((self.host, self.port), timeout=self.timeout)
+            if self.secure:
+                sock = ssl.create_default_context().wrap_socket(sock, server_hostname=self.host)
+            key = base64.b64encode(os.urandom(16)).decode("ascii")
+            host_header = self.host if self.port in (80, 443) else "%s:%d" % (self.host, self.port)
+            lines = ["GET %s HTTP/1.1" % self.path, "Host: %s" % host_header, "Upgrade: websocket",
+                     "Connection: Upgrade", "Sec-WebSocket-Key: %s" % key, "Sec-WebSocket-Version: 13"]
+            lines += ["%s: %s" % (name, value) for name, value in self.headers.items()]
+            sock.sendall(("\r\n".join(lines) + "\r\n\r\n").encode("ascii"))
+            buf = self._read_until(sock, b"\r\n\r\n")
+            head, _, rest = buf.partition(b"\r\n\r\n")
+            status = head.split(b"\r\n", 1)[0]
+            if b" 101 " not in status:
+                raise WsError("handshake rejected: %s %s" % (
+                    status.decode("latin-1"), rest[:200].decode("utf-8", "replace")))
+            response = {}
+            for line in head.split(b"\r\n")[1:]:
+                name, _, value = line.partition(b":")
+                response[name.strip().lower()] = value.strip()
+            if response.get(b"sec-websocket-accept") != self.accept_key(key).encode("ascii"):
+                raise WsError("handshake rejected: bad Sec-WebSocket-Accept")
+            self.sock = sock
+        except WsError:
+            raise
+        except (OSError, ssl.SSLError) as exc:
+            raise WsError("handshake failed: %s" % exc)
+
+    @staticmethod
+    def _read_until(sock, separator):
+        buf = b""
+        while separator not in buf:
+            chunk = sock.recv(4096)
+            if not chunk:
+                raise WsError("connection closed during handshake")
+            buf += chunk
+            if len(buf) > 65536:
+                raise WsError("handshake response too large")
+        return buf
+
+    def send_frame(self, opcode, payload):
+        self.sock.sendall(self.encode_frame(opcode, payload))
+
+    def send_text(self, text):
+        self.send_frame(0x1, text.encode("utf-8"))
+
+    def send_binary(self, data):
+        self.send_frame(0x2, data)
+
+    def _read_exact(self, count):
+        buf = b""
+        while len(buf) < count:
+            chunk = self.sock.recv(min(65536, count - len(buf)))
+            if not chunk:
+                raise WsError("connection closed")
+            buf += chunk
+        return buf
+
+    def recv_message(self):
+        first_opcode, parts = None, []
+        while True:
+            fin, opcode, payload = self.read_frame(self._read_exact)
+            if opcode == 0x8:
+                return None
+            if opcode == 0x9:
+                self.send_frame(0xA, payload)
+                continue
+            if opcode == 0xA:
+                continue
+            if opcode != 0x0:
+                first_opcode = opcode
+            parts.append(payload)
+            if fin:
+                data = b"".join(parts)
+                return data.decode("utf-8") if first_opcode == 0x1 else data
+
+    def close(self):
+        if self.sock is None:
+            return
+        try:
+            self.send_frame(0x8, b"")
+        except OSError:
+            pass
+        try:
+            self.sock.close()
+        finally:
+            self.sock = None
+
+
+# --------------------------------------------------------------------------- ASR adapters
+def asr_mode():
+    return os.environ.get("VB_ASR_MODE", "stub").strip().lower() or "stub"
+
+
+def transcribe(audio_pcm16, sample_rate, channels, request_context):
+    """Internal ASR contract (vps-audio-asr-requirements.md §5).
+
+    Returns ``(transcript, provider_request_id, duration_ms)``; raises AsrError,
+    AsrTimeout or AsrEmpty. The adapter owns provider auth, timeouts and retries.
+    """
+    mode = asr_mode()
+    if mode == "bailian":
+        return asr_bailian(audio_pcm16, sample_rate, channels, request_context)
+    if mode == "stub":
+        return asr_stub(audio_pcm16, sample_rate, channels, request_context)
+    raise AsrError("VB_ASR_MODE %r is not supported" % mode)
+
+
+def audio_duration_ms(pcm16, sample_rate, channels):
+    return int(len(pcm16) * 1000 / (2 * channels * sample_rate))
+
+
+def asr_stub(pcm16, sample_rate, channels, request_context):
+    """Fixed transcript, no network: acceptance item 1 and the unit tests use it."""
+    timeout = env_float("VB_ASR_TIMEOUT", 12.0)
+    delay = env_float("VB_ASR_STUB_DELAY", 0.0)
+    if delay > 0:
+        time.sleep(min(delay, timeout))
+        if delay > timeout:
+            raise AsrTimeout("stub delay exceeds VB_ASR_TIMEOUT")
+    if env_flag("VB_ASR_STUB_FAIL"):
+        raise AsrError("stub failure")
+    if env_flag("VB_ASR_STUB_EMPTY"):
+        raise AsrEmpty("stub empty transcript")
+    transcript = os.environ.get("VB_ASR_STUB_TEXT", "今天的天气怎么样")
+    return transcript, "stub-" + uuid.uuid4().hex[:12], audio_duration_ms(pcm16, sample_rate, channels)
+
+
+def asr_bailian(pcm16, sample_rate, channels, request_context):
+    """One-shot recognition through the DashScope WebSocket task protocol.
+
+    run-task -> task-started -> binary PCM frames -> finish-task -> result-generated* -> task-finished.
+    Provider payloads stay inside this function; only the final transcript leaves it.
+    """
+    key = os.environ.get("VB_ASR_API_KEY") or os.environ.get("VB_MODEL_API_KEY", "")
+    if not key:
+        raise AsrError("VB_ASR_API_KEY is not configured")
+    url = os.environ.get("VB_ASR_WS_URL", WS_URL_DEFAULT)
+    model = os.environ.get("VB_ASR_MESSAGE_MODEL", "qwen-audio-3.1-asr-flash-message")
+    timeout = env_float("VB_ASR_TIMEOUT", 12.0)
+    task_id = uuid.uuid4().hex
+    deadline = time.monotonic() + timeout
+    ws = WsClient(url, {"Authorization": "Bearer " + key, "user-agent": SERVER_VERSION}, timeout)
+    try:
+        ws.connect()
+        ws.send_text(json.dumps({
+            "header": {"action": "run-task", "task_id": task_id, "streaming": "duplex"},
+            "payload": {"task_group": "audio", "task": "asr", "function": "recognition", "model": model,
+                        "parameters": {"format": "pcm", "sample_rate": sample_rate, "channels": channels},
+                        "input": {}}}))
+        event = _ws_event(ws, deadline)
+        if _event_name(event) != "task-started":
+            raise AsrError(_event_error(event))
+        frame = sample_rate * channels * 2 // 10   # 100 ms of PCM16 per binary frame
+        for offset in range(0, len(pcm16), frame):
+            ws.send_binary(pcm16[offset:offset + frame])
+        ws.send_text(json.dumps({"header": {"action": "finish-task", "task_id": task_id, "streaming": "duplex"},
+                                 "payload": {"input": {}}}))
+        sentences, request_id = {}, None
+        while True:
+            event = _ws_event(ws, deadline)
+            name = _event_name(event)
+            if name == "task-failed":
+                raise AsrError(_event_error(event))
+            if name == "task-finished":
+                break
+            if name != "result-generated":
+                continue
+            output = (event.get("payload") or {}).get("output") or {}
+            request_id = output.get("request_id") or request_id
+            sentence = output.get("sentence") or {}
+            if sentence.get("sentence_end") and not sentence.get("heartbeat"):
+                sentences[sentence.get("sentence_id")] = sentence.get("text") or ""
+        transcript = "".join(text for _, text in sorted(sentences.items(), key=lambda kv: (kv[0] is None, kv[0] or 0)))
+        if not transcript.strip():
+            raise AsrEmpty("provider returned no transcript")
+        return transcript, request_id or task_id, audio_duration_ms(pcm16, sample_rate, channels)
+    except WsError as exc:
+        raise AsrError("websocket: %s" % exc)
+    except (socket.timeout, TimeoutError):
+        raise AsrTimeout("asr upstream timed out")
+    finally:
+        ws.close()
+
+
+def _ws_event(ws, deadline):
+    if time.monotonic() > deadline:
+        raise AsrTimeout("asr upstream timed out")
+    message = ws.recv_message()
+    if message is None:
+        raise AsrError("asr upstream closed the connection")
+    try:
+        return json.loads(message)
+    except ValueError:
+        raise AsrError("asr upstream sent a non-JSON event")
+
+
+def _event_name(event):
+    return (event.get("header") or {}).get("event") or event.get("type") or ""
+
+
+def _event_error(event):
+    header = event.get("header") or {}
+    return "%s: %s" % (header.get("error_code", "task_not_started"), header.get("error_message", ""))[:200]
+
+
+# --------------------------------------------------------------------------- model adapter
 def short_text(text):
     text = " ".join(str(text).split())
     limit = int(os.environ.get("VB_ANSWER_MAX_CHARS", "96"))
@@ -35,16 +505,16 @@ def short_text(text):
 
 
 def model_answer(question):
+    """Short answer from the configured model adapter; raises on any failure."""
     mode = os.environ.get("VB_MODEL_MODE", "echo").lower()
     if mode == "echo":
         return "我收到啦。"
-
-    url = os.environ.get(
-        "VB_MODEL_URL",
-        "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
-    )
+    if mode != "openai_compatible":
+        raise RuntimeError("VB_MODEL_MODE %r is not supported" % mode)
+    url = os.environ.get("VB_MODEL_URL", "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions")
     key = os.environ.get("VB_MODEL_API_KEY", "")
-    model = os.environ.get("VB_MODEL_NAME", "qwen-turbo")
+    # qwen-turbo was retired (404 model_not_found on 2026-12-27); qwen3.8-flash carries the free quota.
+    model = os.environ.get("VB_MODEL_NAME", "qwen3.8-flash")
     if not key:
         raise RuntimeError("VB_MODEL_API_KEY is not configured")
     body = json.dumps({
@@ -55,6 +525,8 @@ def model_answer(question):
         ],
         "temperature": 0.3,
         "max_tokens": 96,
+        # Thinking mode adds seconds before the first token; a voice turn must not wait for it.
+        "enable_thinking": False,
     }, ensure_ascii=False).encode("utf-8")
     request = urllib.request.Request(
         url, data=body, method="POST",
@@ -69,62 +541,260 @@ def model_answer(question):
     return short_text(answer)
 
 
+# --------------------------------------------------------------------------- HTTP
+def json_response(handler, status, payload):
+    data = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    handler.send_response(status)
+    handler.send_header("Content-Type", "application/json; charset=utf-8")
+    handler.send_header("Cache-Control", "no-store")
+    handler.send_header("Content-Length", str(len(data)))
+    handler.end_headers()
+    handler.wfile.write(data)
+
+
+def device_auth_problem(headers):
+    """None when the request may use device endpoints, else a safe reason for 401.
+
+    With VB_DEVICE_TOKEN set, every request must present it. Without a configured
+    token the gateway stays anonymous unless VB_REQUIRE_DEVICE_TOKEN is set, which
+    the P0 contract requires for production (the default keeps the public smoke
+    test working; gateway.env.example turns the flag on).
+    """
+    if bearer_matches(headers.get("Authorization", ""), os.environ.get("VB_DEVICE_TOKEN", "")):
+        return None
+    if os.environ.get("VB_DEVICE_TOKEN", ""):
+        return "invalid token"
+    return "device token not configured" if env_flag("VB_REQUIRE_DEVICE_TOKEN") else None
+
+
+def parse_int(value):
+    try:
+        number = int(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+    return number if 0 <= number <= 2147483647 else None
+
+
+def drain_body(handler):
+    """Read and discard a small pending body so the client can still read our error reply."""
+    length = handler.headers.get("Content-Length", "")
+    if not length.isdigit() or int(length) > MAX_DRAIN:
+        return
+    handler.connection.settimeout(2.0)
+    try:
+        handler.rfile.read(int(length))
+    except OSError:
+        pass
+
+
+def handle_audio(handler):
+    """POST /v1/audio: validate, bounded read, decode ADPCM, ASR, model, voice_result."""
+    info = {"device_id": "-", "session_id": "-", "seq": "-", "profile": "-", "duration_ms": "-"}
+    timings = {}
+    status = 500
+    error = ""
+    body_consumed = False
+    try:
+        problem = device_auth_problem(handler.headers)
+        if problem:
+            raise ApiError(401, "unauthorized", problem)
+        headers = handler.headers
+        if headers.get("X-VB-Version") != str(PROTO_VERSION):
+            raise ApiError(400, "bad_audio_request", "X-VB-Version must be %d" % PROTO_VERSION)
+        if headers.get("X-VB-Codec") != "ima_adpcm":
+            raise ApiError(400, "bad_audio_request", "X-VB-Codec must be ima_adpcm")
+        profile = headers.get("X-VB-Profile", "")
+        if profile not in AUDIO_PROFILES:
+            raise ApiError(400, "bad_audio_request", "X-VB-Profile must be low_cost or standard")
+        sample_rate, max_bytes = AUDIO_PROFILES[profile]
+        if headers.get("X-VB-Sample-Rate") != str(sample_rate):
+            raise ApiError(400, "bad_audio_request", "X-VB-Sample-Rate does not match X-VB-Profile")
+        if headers.get("X-VB-Channels") != "1":
+            raise ApiError(400, "bad_audio_request", "X-VB-Channels must be 1")
+        for name, field in (("X-VB-Device-Id", "device_id"), ("X-VB-Session-Id", "session_id")):
+            value = headers.get(name, "")
+            if not AUDIO_ID_RE.match(value):
+                raise ApiError(400, "bad_audio_request", "%s must be 1-64 chars of [A-Za-z0-9._:-]" % name)
+            info[field] = value
+        seq = parse_int(headers.get("X-VB-Seq"))
+        if seq is None:
+            raise ApiError(400, "bad_audio_request", "X-VB-Seq must be a non-negative integer")
+        info["seq"] = seq
+        duration_ms = parse_int(headers.get("X-VB-Duration-Ms"))
+        if duration_ms is None or duration_ms == 0:
+            raise ApiError(400, "bad_audio_request", "X-VB-Duration-Ms must be a positive integer")
+        if duration_ms > AUDIO_MAX_DURATION_MS:
+            raise ApiError(413, "audio_too_large", "X-VB-Duration-Ms exceeds %d ms" % AUDIO_MAX_DURATION_MS)
+        info["profile"] = profile
+        info["duration_ms"] = duration_ms
+        if "chunked" in headers.get("Transfer-Encoding", "").lower():
+            raise ApiError(400, "bad_audio_request", "chunked upload is not supported; send Content-Length")
+        if not headers.get("Content-Length", "").strip().isdigit():
+            raise ApiError(400, "bad_audio_request", "Content-Length is required")
+        length = int(headers["Content-Length"])
+        if length <= 0:
+            raise ApiError(400, "bad_audio_request", "audio payload is empty")
+        if length > max_bytes:
+            raise ApiError(413, "audio_too_large", "payload exceeds %d bytes for %s" % (max_bytes, profile))
+        expected = sample_rate * duration_ms // 2000   # 4-bit samples: rate * seconds / 2
+        if abs(length - expected) > max(256, expected // 4):
+            raise ApiError(400, "bad_audio_request", "Content-Length does not match X-VB-Duration-Ms")
+        if quota_exceeded(info["device_id"], duration_ms):
+            raise ApiError(429, "quota_exceeded", "daily audio quota exceeded")
+
+        handler.connection.settimeout(env_float("VB_AUDIO_READ_TIMEOUT", 10.0))
+        try:
+            body = handler.rfile.read(length)
+        except (socket.timeout, TimeoutError):
+            raise ApiError(408, "audio_timeout", "request body was not received in time")
+        body_consumed = True
+        if len(body) != length:
+            raise ApiError(400, "bad_audio_request", "audio payload was truncated")
+
+        mark = time.time()
+        pcm16, _ = ima_adpcm_decode(body)
+        timings["decode_ms"] = millis(time.time() - mark)
+
+        mark = time.time()
+        try:
+            transcript, _, _ = transcribe(pcm16, sample_rate, 1, dict(info))
+            transcript = clean_text(transcript, MAX_TRANSCRIPT)
+            if not transcript:
+                raise AsrEmpty("empty transcript")
+        except AsrTimeout as exc:
+            raise ApiError(408, "audio_timeout", str(exc))
+        except AsrEmpty as exc:
+            raise ApiError(502, "asr_unavailable", "asr_empty: %s" % exc)
+        except AsrError as exc:
+            raise ApiError(502, "asr_unavailable", str(exc))
+        finally:
+            timings["asr_ms"] = millis(time.time() - mark)
+
+        mark = time.time()
+        try:
+            answer = model_answer(transcript)
+        except (urllib.error.URLError, TimeoutError, socket.timeout, RuntimeError,
+                ValueError, KeyError, AttributeError, TypeError, IndexError) as exc:
+            raise ApiError(502, "model_unavailable", "model request failed: %s" % type(exc).__name__)
+        finally:
+            timings["model_ms"] = millis(time.time() - mark)
+
+        status = 200
+        METRICS.inc("vb_requests_total", path="/v1/audio", status="200")
+        METRICS.inc("vb_asr_total", result="ok")
+        METRICS.observe("vb_asr_latency_seconds", timings["asr_ms"] / 1000.0)
+        METRICS.observe("vb_model_latency_seconds", timings["model_ms"] / 1000.0)
+        METRICS.add("vb_audio_seconds_total", duration_ms / 1000.0, profile=profile)
+        json_response(handler, 200, {
+            "version": PROTO_VERSION, "type": "voice_result",
+            "session_id": info["session_id"], "seq": seq,
+            "transcript": transcript, "answer": short_text(answer),
+        })
+    except ApiError as exc:
+        status = exc.status
+        error = exc.error
+        METRICS.inc("vb_requests_total", path="/v1/audio", status=str(status))
+        METRICS.inc("vb_failures_total", profile=info["profile"], error=error)
+        if not body_consumed:
+            drain_body(handler)
+        json_response(handler, status, {"error": error, "detail": exc.detail})
+    LOG.info("audio device=%s session=%s seq=%s profile=%s duration_ms=%s decode_ms=%s asr_ms=%s model_ms=%s status=%s error=%s",
+             info["device_id"], info["session_id"], info["seq"], info["profile"], info["duration_ms"],
+             timings.get("decode_ms", "-"), timings.get("asr_ms", "-"), timings.get("model_ms", "-"), status, error)
+
+
+def handle_chat(handler):
+    """POST /v1/chat: completed ASR text -> short answer (kept for QEMU regression and fallback)."""
+    try:
+        problem = device_auth_problem(handler.headers)
+        if problem:
+            raise ApiError(401, "unauthorized", problem)
+        length = handler.headers.get("Content-Length", "0")
+        if not length.isdigit() or int(length) <= 0 or int(length) > MAX_BODY:
+            raise ApiError(400, "bad_request", "invalid body length")
+        payload = json.loads(handler.rfile.read(int(length)).decode("utf-8"))
+        seq = payload.get("seq")
+        valid = (payload.get("version") == PROTO_VERSION and payload.get("type") == "chat"
+                 and isinstance(payload.get("device_id"), str) and isinstance(payload.get("session_id"), str)
+                 and isinstance(seq, int) and not isinstance(seq, bool) and seq >= 0
+                 and isinstance(payload.get("text"), str)
+                 and bool(payload["text"].strip()) and len(payload["text"].encode("utf-8")) <= MAX_TEXT)
+        if not valid:
+            raise ApiError(400, "bad_request", "invalid chat envelope")
+        answer = model_answer(payload["text"])
+        METRICS.inc("vb_requests_total", path="/v1/chat", status="200")
+        json_response(handler, 200, {
+            "version": PROTO_VERSION, "type": "chat_result",
+            "session_id": payload["session_id"], "seq": seq, "answer": short_text(answer),
+        })
+    except ApiError as exc:
+        METRICS.inc("vb_requests_total", path="/v1/chat", status=str(exc.status))
+        json_response(handler, exc.status, {"error": exc.error, "detail": exc.detail})
+    except (ValueError, UnicodeError, AttributeError, TypeError) as exc:
+        METRICS.inc("vb_requests_total", path="/v1/chat", status="400")
+        json_response(handler, 400, {"error": "bad_request", "detail": "invalid chat envelope"})
+        LOG.info("chat rejected: %s", type(exc).__name__)
+    except (urllib.error.URLError, TimeoutError, socket.timeout, RuntimeError) as exc:
+        LOG.warning("model request failed: %s", exc)
+        METRICS.inc("vb_requests_total", path="/v1/chat", status="502")
+        json_response(handler, 502, {"error": "model_unavailable"})
+
+
 class Handler(BaseHTTPRequestHandler):
-    server_version = "voice-buddy-gateway/0.1"
+    server_version = SERVER_VERSION
+    sys_version = ""
 
     def do_GET(self):
-        if self.path == "/healthz":
+        path = self.path.split("?", 1)[0]
+        if path == "/healthz":
             json_response(self, 200, {"ok": True, "service": "voice-buddy-gateway"})
-            return
-        json_response(self, 404, {"error": "not_found"})
+        elif path == "/metrics":
+            self.serve_metrics()
+        else:
+            json_response(self, 404, {"error": "not_found"})
 
-    def do_POST(self):
-        if self.path.rstrip("/") != "/v1/chat":
+    def serve_metrics(self):
+        # The public reverse proxy forwards every /voice-buddy/* path here, so
+        # metrics stay hidden unless the admin token is configured and presented.
+        if not bearer_matches(self.headers.get("Authorization", ""), os.environ.get("VB_ADMIN_TOKEN", "")):
             json_response(self, 404, {"error": "not_found"})
             return
-        expected = os.environ.get("VB_DEVICE_TOKEN", "")
-        if expected and self.headers.get("Authorization", "") != "Bearer " + expected:
-            json_response(self, 401, {"error": "unauthorized"})
-            return
-        try:
-            length = int(self.headers.get("Content-Length", "0"))
-            if length <= 0 or length > MAX_BODY:
-                raise ValueError("invalid body length")
-            payload = json.loads(self.rfile.read(length).decode("utf-8"))
-            if (payload.get("version") != PROTO_VERSION or payload.get("type") != "chat" or
-                    not isinstance(payload.get("device_id"), str) or
-                    not isinstance(payload.get("session_id"), str) or
-                    not isinstance(payload.get("seq"), int) or isinstance(payload.get("seq"), bool) or
-                    not isinstance(payload.get("text"), str) or
-                    not payload["text"].strip() or len(payload["text"].encode("utf-8")) > MAX_TEXT):
-                raise ValueError("invalid chat envelope")
-            answer = model_answer(payload["text"])
-            json_response(self, 200, {
-                "version": PROTO_VERSION, "type": "chat_result",
-                "session_id": payload["session_id"], "seq": payload["seq"],
-                "answer": short_text(answer),
-            })
-        except (ValueError, UnicodeError, json.JSONDecodeError) as exc:
-            json_response(self, 400, {"error": "bad_request", "detail": str(exc)})
-        except (urllib.error.URLError, TimeoutError, RuntimeError) as exc:
-            LOG.warning("model request failed: %s", exc)
-            json_response(self, 502, {"error": "model_unavailable"})
+        data = METRICS.render().encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_POST(self):
+        path = self.path.rstrip("/")
+        if path == "/v1/chat":
+            handle_chat(self)
+        elif path == "/v1/audio":
+            handle_audio(self)
+        else:
+            json_response(self, 404, {"error": "not_found"})
 
     def log_message(self, fmt, *args):
-        LOG.info("%s %s", self.address_string(), fmt % args)
+        LOG.debug("%s %s", self.address_string(), fmt % args)
 
 
 def main():
-    logging.basicConfig(level=os.environ.get("VB_LOG_LEVEL", "INFO"),
-                        format="%(asctime)s %(levelname)s %(message)s")
-    # The public endpoint is provided by the VPS reverse proxy. Keep the
-    # gateway itself on loopback so the device has one stable public URL while
-    # the application port is not exposed as a second public interface.
+    logging.basicConfig(level=os.environ.get("VB_LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(message)s")
     host = os.environ.get("VB_GATEWAY_HOST", "127.0.0.1")
     port = int(os.environ.get("VB_GATEWAY_PORT", "18082"))
+    mode = asr_mode()
+    if mode == "stub":
+        LOG.warning("VB_ASR_MODE is stub: /v1/audio returns a fixed transcript (set VB_ASR_MODE=bailian for real ASR)")
+    if not os.environ.get("VB_DEVICE_TOKEN"):
+        LOG.warning("VB_DEVICE_TOKEN is not set: device endpoints are %s",
+                    "closed (VB_REQUIRE_DEVICE_TOKEN)" if env_flag("VB_REQUIRE_DEVICE_TOKEN") else "ANONYMOUS")
     server = ThreadingHTTPServer((host, port), Handler)
-    LOG.info("listening on %s:%d mode=%s", host, port,
-             os.environ.get("VB_MODEL_MODE", "echo"))
+    # The public endpoint is provided by the reverse proxy; keep the gateway on
+    # loopback so the device has one stable public URL while the application
+    # port is not exposed as a second public interface.
+    LOG.info("listening on %s:%d model_mode=%s asr_mode=%s", host, port,
+             os.environ.get("VB_MODEL_MODE", "echo"), mode)
     try:
         server.serve_forever()
     finally:

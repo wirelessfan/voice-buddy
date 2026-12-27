@@ -1,6 +1,7 @@
 # voice-buddy 云端网关设计（P0 对齐 · P1–P3 演进）
 
-> 版本 v1.2（2026-12-27）。本文是云端网关的整体设计：**P0 部分与已冻结的契约一致，只引用、不重定义**；P1–P3 是在它之上的演进设计。
+> 版本 v1.3（2026-12-27）。本文是云端网关的整体设计：**P0 部分与已冻结的契约一致，只引用、不重定义**；P1–P3 是在它之上的演进设计。
+> v1.3 变更：P0 `/v1/audio`、百炼 ASR adapter、指标、G3/G5/G9 修复已在分支 `sw/vps-gateway-v1-audio` 实现，并用按量付费 Key 端到端实测 16 kHz / 8 kHz 两档（§1.1、附录 C）；G6（ADPCM 码流，高半字节在前）已回写 P0 协议 §2.1。
 > v1.2 变更：用按量付费通用 Key 实测打通 LLM、双工 TTS、流式 ASR、整段 ASR（§2）；端点统一为通用域名 `dashscope.aliyuncs.com`；模型 ID 换成带免费额度的 3.1 型号；`qwen-turbo` 已下架（G9）。
 > P0 规范来源（与本文冲突时以它们为准）：
 > - [`vps-audio-asr-requirements.md`](vps-audio-asr-requirements.md) — VPS 语音 ASR 需求与交接约定
@@ -30,32 +31,32 @@
 
 ## 1. 现状与需求
 
-### 1.1 已落地的实现（分支 `docs/vps-audio-asr-contract`，本机 echo 模式 `[实测]`）
+### 1.1 已落地的实现（分支 `sw/vps-gateway-v1-audio`，本机 `[实测]`）
 
 | 项 | 现状 | 依据 |
 |---|---|---|
 | 公网入口 | Caddy 公网站点内 `handle_path /voice-buddy/*` → `127.0.0.1:18082`（转发前去掉 `/voice-buddy` 前缀） | `caddy-voice-buddy.caddy` |
-| 网关进程 | `products/linux-buddy/vps-gateway/voice_gateway.py`，标准库 `ThreadingHTTPServer`，只监听 loopback；`VB_MODEL_MODE=echo\|openai_compatible` | 源码 |
-| `GET /healthz` | 200 `{"ok":true,"service":"voice-buddy-gateway"}` | `[实测]` |
-| `POST /v1/chat` | 200 `chat_result{version,type,session_id,seq,answer}`；无 token → 401 `unauthorized`；信封非法 → 400 `bad_request`；上游失败 → 502 `model_unavailable` | `[实测]`（echo；上游分支读代码） |
-| `POST /v1/audio` | **未实现**，返回 404 `not_found` | `[实测]` |
-| 指标 | 无 `/metrics` | `[实测]` 404 |
+| 网关进程 | `products/linux-buddy/vps-gateway/voice_gateway.py`（`SERVER_VERSION` 0.2），标准库 `ThreadingHTTPServer`，只监听 loopback；`VB_MODEL_MODE=echo\|openai_compatible`，`VB_ASR_MODE=stub\|bailian` | 源码 |
+| `GET /healthz` | 200 `{"ok":true,"service":"voice-buddy-gateway"}`，只表示进程存活 | `[实测]` |
+| `GET /metrics` | Prometheus 文本；只在带 `Authorization: Bearer $VB_ADMIN_TOKEN` 时返回，否则 404（公网代理转发所有 `/voice-buddy/*`，不能靠路径隐藏） | `[实测]` |
+| `POST /v1/chat` | 200 `chat_result{version,type,session_id,seq,answer}`；无 token → 401 `unauthorized`；信封非法（含负数或非整数 `seq`）→ 400 `bad_request`；上游失败 → 502 `model_unavailable` | `[实测]` |
+| `POST /v1/audio` | 校验头 → 有界读 body → IMA ADPCM 解码 → ASR → 模型 → 200 `voice_result{version,type,session_id,seq,transcript,answer}`；400 `bad_audio_request` / 401 / 408 `audio_timeout` / 413 `audio_too_large` / 429 `quota_exceeded` / 502 `asr_unavailable`、`model_unavailable` | `[实测]` 单元测试 37 项（stub）+ 真实 Key 端到端两档 |
 | 部署 | `voice-buddy-gateway.service`（专用用户 `voicebuddy`、`ProtectSystem=strict`）、`deploy_vps.sh`、`gateway.env.example` | 文件 |
 | QEMU 文本回归 | `qtest_net.c` → `10.0.2.2:18080` 的 `mock_ai.py`，断言 `200 OK` + `pong` | 源码 |
 
 ### 1.2 现状与缺口
 
-| # | 缺口 | 说明 | 本文对应 |
-|---|---|---|---|
-| G1 | `/v1/audio` 未实现 | 交接约定 §2 的全部职责 | §5.1 |
-| G2 | ASR adapter 未实现 | `VB_ASR_*` 在 `gateway.env.example` 中只是占位 | §5.2 |
-| G3 | `seq` 未校验非负 | `[实测]` `/v1/chat` 传 `seq:-1` 返回 200；P0 协议要求非负整数 | P0 修复项 |
-| G4 | 无指标端点 | 交接约定 §7 要求的请求数、成功率、延迟、4xx/5xx 均未暴露 | §10 |
-| G5 | 设备 token 可缺省匿名 | 代码在 `VB_DEVICE_TOKEN` 未配置时放行；交接约定 §4 要求生产不能默认匿名 | §8 |
-| G6 | IMA ADPCM 帧格式未定义 | 协议只写「4 bit」，未写是否带 WAV/块头、初始状态 | §4.0 |
-| G7 | 文档引用的代码不在分支 | `vb_session`、有界 JSON 编解码、`test-vps-gateway.py`、`mock_ai.py` 的 `MOCK_AI_UPSTREAM`、qtest 改判 `chat_result.answer`，均未见提交 | §13 |
-| G8 | 公网仍为 HTTP | 生产需域名、HTTPS、设备端证书校验 | §8、§11 |
-| G9 | 网关默认模型 `qwen-turbo` 已下架 | `[实测]` 通用域名返回 404 `model_not_found`，现有 `VB_MODEL_NAME` 默认值不可用 | §2.1、附录 A |
+| # | 缺口 | 说明 | 本文对应 | v1.3 状态 |
+|---|---|---|---|---|
+| G1 | `/v1/audio` 未实现 | 交接约定 §2 的全部职责 | §5.1 | 已实现（`[实测]`） |
+| G2 | ASR adapter 未实现 | `VB_ASR_*` 在 `gateway.env.example` 中只是占位 | §5.2 | 已实现：`stub` 与 `bailian`（`qwen-audio-3.1-asr-flash-message`，网关自带最小 RFC 6455 客户端） |
+| G3 | `seq` 未校验非负 | `/v1/chat` 传 `seq:-1` 返回 200；P0 协议要求非负整数 | P0 修复项 | 已修复：负数、布尔、字符串一律 400 |
+| G4 | 无指标端点 | 交接约定 §7 要求的请求数、成功率、延迟、4xx/5xx 均未暴露 | §10 | 已实现 `/metrics`（管理 token 保护） |
+| G5 | 设备 token 可缺省匿名 | 代码在 `VB_DEVICE_TOKEN` 未配置时放行；交接约定 §4 要求生产不能默认匿名 | §8 | 已修复：`VB_REQUIRE_DEVICE_TOKEN=1`（`gateway.env.example` 已设）时无 token 一律 401；两者都未配置仍为匿名冒烟模式并在启动日志告警 |
+| G6 | IMA ADPCM 帧格式未定义 | 协议只写「4 bit」，未写是否带 WAV/块头、初始状态 | §4.0 | 已定稿并回写 P0 协议 §2.1（高半字节在前，与 `audioop` 逐字节一致） |
+| G7 | 文档引用的代码不在分支 | `vb_session`、有界 JSON 编解码、`test-vps-gateway.py`、`mock_ai.py` 的 `MOCK_AI_UPSTREAM`、qtest 改判 `chat_result.answer`，均未见提交 | §13 | 未处理 |
+| G8 | 公网仍为 HTTP | 生产需域名、HTTPS、设备端证书校验 | §8、§11 | 未处理（P1） |
+| G9 | 网关默认模型 `qwen-turbo` 已下架 | 通用域名返回 404 `model_not_found`，原 `VB_MODEL_NAME` 默认值不可用 | §2.1、附录 A | 已修复：默认 `qwen3.8-flash` + `enable_thinking:false` |
 
 ### 1.3 端侧约束（对云端的影响）
 
@@ -167,7 +168,7 @@
 │     HTTP 上传         │                │   ├─ /v1/device ────▶ :18083 流式服务 (P1)  │
 │ P1: vb_ws / vb_cloud  │                │   └─ 其余 ─────────▶ :18082 P0 网关         │
 │     流式帧 + 播放      │                │                      /healthz /v1/chat     │
-└──────────────────────┘                │                      /v1/audio (G1 待实现)  │
+└──────────────────────┘                │                      /v1/audio (已实现)     │
                                          │   :18084 管理面 / 指标（仅 loopback，不路由）│
                                          │   vbgw 共享包：adapters / protocol / pipeline│
                                          └───────────────────────────────────────────┘
@@ -216,7 +217,7 @@ docs/
 └── voice-buddy-cloud-gateway-design.md # 本文
 ```
 
-`products/linux-buddy/AGENTS.md` 尚不存在，建议在实现 G1 时一并补齐（密钥只进 `gateway.env`、标准库优先、测试不联网、供应商字段不出 adapter）。
+`products/linux-buddy/AGENTS.md` 仍不存在，建议下一步补齐（密钥只进 `gateway.env`、标准库优先、测试不联网、供应商字段不出 adapter）。
 
 ### 3.5 技术选型
 
@@ -245,7 +246,7 @@ docs/
 | 错误响应 | `{"error": "...", "detail": "..."}` + HTTP 状态码 | 交接约定 §6 |
 | 文本回归 | `POST /voice-buddy/v1/chat`，body `{"version":1,"type":"chat","device_id","session_id","seq","text"}` → `chat_result`；保留作 QEMU 回归与降级通道 | 现有代码、P0 架构 §5 |
 
-**需要补进 P0 协议的一项（G6）**：建议把 IMA ADPCM 定为「无 WAV 头、无块头的连续 IMA ADPCM 流，初始状态为 step index 0、预测值 0，整段连续编码」，与 Python `audioop.adpcm2lin` 的状态语义一致，设备编码器与网关解码器共同遵守。若改用带块头的 WAV 风格，需另行约定 block align。此条应回写到 `voice-buddy-p0-audio-protocol.md`，本文不代替它。
+**G6 已回写 P0 协议 §2.1**：IMA ADPCM 定为「无 WAV 头、无块头的连续流，经典 Intel/IMA 算法，初始状态为预测值 0、step index 0，**高半字节在前**」，与 Python `audioop.lin2adpcm(pcm, 2, None)` / `adpcm2lin(data, 2, None)` 逐字节一致；设备编码器与网关解码器共同遵守，并以协议文档里的参考向量做回归。选 `audioop` 兼容是为了让设备端 C 编码器在主机回归里有现成的逐字节对照物。
 
 ### 4.1 P1 传输扩展：WebSocket
 
@@ -389,15 +390,15 @@ P1 一轮对话（级联）：
 
 ## 5. 管线与 Provider 抽象
 
-### 5.1 P0 管线（`/v1/audio`，待实现 G1）
+### 5.1 P0 管线（`/v1/audio`，已实现）
 
-1. **路由与鉴权**：复用 `/v1/chat` 的 `VB_DEVICE_TOKEN` 校验；`/v1/audio` 在 token 未配置时必须拒绝请求并在启动日志告警（交接约定 §4，对应 G5）。
-2. **有界读取**：要求 `Content-Length`；缺失或 `Transfer-Encoding: chunked` → 400 `bad_audio_request`；超过档位上限 → 413 `audio_too_large`；读 body 超时 → 408 `audio_timeout`。
-3. **头校验**（交接约定 §4 全部项）：失败 → 400 `bad_audio_request`，`detail` 只写原因，不回显原始值。
-4. **解码**：IMA ADPCM → PCM16（Python < 3.13 用 `audioop.adpcm2lin`，否则用等价实现）；`low_cost` 档在 ASR 需要 16 kHz 时重采样。
-5. **ASR**：调用 `transcribe()`；超时 → 408；不可用 → 502 `asr_unavailable`；没有有效 transcript 时不调用模型，按交接约定返回 `asr_unavailable` 或 `asr_empty`（`asr_empty` 尚未列入错误表，实现时定稿）。
-6. **模型**：复用现有 `model_answer()`（`VB_MODEL_MODE`、`VB_MODEL_NAME` 默认 `qwen-turbo`、非流式、`max_tokens 96`、`VB_ANSWER_MAX_CHARS` 默认 96）。
-7. **响应与日志**：200 `voice_result`；日志只记 `device_id, session_id, seq, profile, duration_ms, asr_ms, model_ms, status, error`；指标见 §10。
+1. **路由与鉴权**：复用 `/v1/chat` 的 `VB_DEVICE_TOKEN` 校验。`VB_REQUIRE_DEVICE_TOKEN=1` 时 token 未配置也一律 401（交接约定 §4，对应 G5）；该开关与 token 都未配置时保持匿名，仅供本机冒烟，启动日志会告警。
+2. **有界读取**：要求 `Content-Length`；缺失或 `Transfer-Encoding: chunked` → 400 `bad_audio_request`；超过档位上限或 `X-VB-Duration-Ms > 8000` → 413 `audio_too_large`（在读 body 之前应答）；读 body 超时（`VB_AUDIO_READ_TIMEOUT`，默认 10 s）→ 408 `audio_timeout`。
+3. **头校验**（交接约定 §4 全部项）：失败 → 400 `bad_audio_request`，`detail` 只写原因，不回显原始值。另校验 `Content-Length` 与 `sample_rate × duration_ms ÷ 2000` 相符（容差 `max(256, 期望 ÷ 4)`）。
+4. **解码**：IMA ADPCM → PCM16，纯 Python 实现（`ima_adpcm_decode()`），与 `audioop.adpcm2lin` 逐字节一致，不依赖 Python 版本；3.65 s 的 16 kHz 语音解码约 30–75 ms。百炼 ASR 直接接受 8 kHz，`low_cost` 档目前不需要重采样。
+5. **ASR**：调用 `transcribe()`；超时 → 408 `audio_timeout`；不可用 → 502 `asr_unavailable`；没有有效 transcript 时不调用模型，返回 502 `asr_unavailable`、`detail` 以 `asr_empty:` 开头。
+6. **模型**：复用 `model_answer()`（`VB_MODEL_MODE`、`VB_MODEL_NAME` 默认 `qwen3.8-flash`、非流式、`enable_thinking:false`、`max_tokens 96`、`VB_ANSWER_MAX_CHARS` 默认 96）。
+7. **响应与日志**：200 `voice_result`；日志一行 `audio device=… session=… seq=… profile=… duration_ms=… decode_ms=… asr_ms=… model_ms=… status=… error=…`；指标见 §10。
 
 ### 5.2 Provider 接口
 
@@ -579,15 +580,15 @@ P1 新增 `voice-buddy-stream.service`：同一 `EnvironmentFile`，`ExecStart` 
 
 ### 10.2 可观测
 
-日志（journald）字段：`device_id, session_id, seq, profile, duration_ms, asr_ms, model_ms, status, error`；不记录 `Authorization`、音频 body、供应商完整请求、API key；transcript 默认只在请求内存中使用。
+日志（journald）：`/v1/audio` 每请求一行 `audio device=… session=… seq=… profile=… duration_ms=… decode_ms=… asr_ms=… model_ms=… status=… error=…`；不记录 `Authorization`、音频 body、供应商完整请求、API key；transcript 默认只在请求内存中使用（`tests/test_gateway.py::test_logs_have_no_token_or_audio` 守护）。
 
-指标（对应交接约定 §7 的清单）：
+指标（`GET /metrics`，Prometheus 文本，需管理 token；进程内计数，重启清零）：
 
 | 交接约定要求 | 指标 |
 |---|---|
 | 请求数 | `vb_requests_total{path,status}` |
-| ASR 成功率 / 延迟 | `vb_asr_total{result}`、`vb_asr_ms`（直方图） |
-| 模型延迟 | `vb_model_ms` |
+| ASR 成功率 / 延迟 | `vb_asr_total{result}`、`vb_asr_latency_seconds_sum` / `_count`（summary，非直方图） |
+| 模型延迟 | `vb_model_latency_seconds_sum` / `_count` |
 | HTTP 4xx / 5xx | 含于 `vb_requests_total{status}` |
 | 按 profile 的音频秒数与失败数 | `vb_audio_seconds_total{profile}`、`vb_failures_total{profile,error}` |
 | P1 追加 | `vb_ws_connections`、`vb_turns_total{outcome}`、`vb_llm_ttft_ms`、`vb_tts_first_ms`、`vb_turn_e2e_ms`、`vb_upstream_errors_total{provider,error}`、`vb_usage_characters_total`、`vb_usage_duration_seconds_total` |
@@ -596,7 +597,7 @@ P1 新增 `voice-buddy-stream.service`：同一 `EnvironmentFile`，`ExecStart` 
 
 ### 10.3 CI（`.github/workflows/vps-gateway.yml`）
 
-Python 3.11 / 3.12 矩阵：`ruff` → `pytest products/linux-buddy/vps-gateway/tests`（stub/fake，不联网、不用真实 Key）→ P1 协议黄金向量与 `sdk/common` 的 C 编解码测试共用同一目录 → 扫描提交中的密钥与本机绝对路径。QEMU 文本回归不变，仍走 `mock_ai.py`。
+已落地：Python 3.12 / 3.13 矩阵（3.12 自带 `audioop` 作逐比特对照；3.13 没有 `audioop`，走测试内的参考编码器夹具），运行 `python -m unittest discover -s products/linux-buddy/vps-gateway/tests -v`，stub/fake，不联网、不用真实 Key；路径过滤 `products/linux-buddy/vps-gateway/**`。P1 再加：`ruff`、P1 协议黄金向量与 `sdk/common` 的 C 编解码测试共用同一目录、扫描提交中的密钥与本机绝对路径。QEMU 文本回归不变，仍走 `mock_ai.py`。
 
 ---
 
@@ -612,7 +613,7 @@ Python 3.11 / 3.12 矩阵：`ruff` → `pytest products/linux-buddy/vps-gateway/
 |---|---|---|
 | D1 | 固定唤醒词模块 | 定点 MFCC + 小型关键词模型，或 SDK 的低功耗唤醒模块；不承担开放词汇识别 |
 | D2 | 能量 VAD、hangover、端点检测 | 只上传端点之间的语音；不上传唤醒词之前的音频和尾部静音 |
-| D3 | IMA ADPCM 编码器 | 无块头连续流、初始状态 (0, 0)（§4.0 G6）；8 kHz / 16 kHz 由 profile 决定 |
+| D3 | IMA ADPCM 编码器 | 按 P0 协议 §2.1（G6）：无块头连续流、初始状态 (0, 0)、**高半字节在前**，输出与 `audioop.lin2adpcm(pcm16, 2, None)` 逐字节一致；8 kHz / 16 kHz 由 profile 决定。**尚未实现**，接入时先过协议文档的参考向量 |
 | D4 | 有界环形缓冲 | 单段 ≤ 8 s：8 kHz ≈ 32 KiB，16 kHz ≈ 64 KiB |
 | D5 | lwIP HTTP 客户端 | 带 `Content-Length` 的整段 body；禁止 chunked；连接 / 发送 / 响应各有超时；按 `X-VB-*` 组头；生产走 HTTPS + 证书校验 |
 | D6 | 会话状态机 | `SLEEP → WAKE_WORD → CAPTURE_AUDIO → ENDPOINT_DETECTED → UPLOAD_AUDIO → WAIT_RESULT → SPEAK → LISTEN`；网络任务经回调把 `voice_result` 交给会话层，音频任务不直接调模型接口 |
@@ -646,7 +647,7 @@ P0 状态与 `vb_session`（`prototype_plan.md` M3）命名对应：LISTEN ≈ W
 
 | 阶段 | 内容 | 验收 |
 |---|---|---|
-| **P0（当前）** | 实现 `/v1/audio`（G1）、ASR adapter（G2，百炼实现用 `qwen-audio-3.1-asr-flash-message`）、指标（G4）；修复 G3、G5、G9；回写 G6 到 P0 协议；补 `tests/test_gateway.py`；部署到 VPS | 交接约定 §9 的九条证据全部提供；本机 `pytest` 全绿且不联网；`seq:-1` 返回 400；默认模型调用返回 200 |
+| **P0（当前）** | 实现 `/v1/audio`（G1）、ASR adapter（G2，百炼实现用 `qwen-audio-3.1-asr-flash-message`）、指标（G4）；修复 G3、G5、G9；回写 G6 到 P0 协议；补 `tests/test_gateway.py`；部署到 VPS | 已完成（分支 `sw/vps-gateway-v1-audio`）：交接约定 §9 第 1–7 条证据齐备、`unittest` 37 项全绿且不联网、`seq:-1` 返回 400、默认模型调用返回 200。未执行：部署到 VPS 后取第 8、9 条证据 |
 | **P1 流式闭环** | 流式服务 + WS 协议 + 黄金向量；百炼流式 ASR / LLM 流式 + 工具 / 双工 TTS adapter；`session`、级联管线、端点判定、打断、情绪标记；HTTPS 上线；CI 工作流 | 脚本客户端 20 轮：`vb_turn_e2e_ms` p50 ≤ 2.0 s（目标）；打断 ≤ 300 ms；注入 429 / 超时 / 5xx 得到正确 `error`；C/Python 黄金向量一致；日志无 Key |
 | **P2 记忆与运维** | 记忆 T1–T3（T4 可选）、一机一密、OTA 清单、管理 API、`routing.yaml`、配额 | 跨 session 记忆生效且可删除；灰度设备拿到指定模型；VPS 上 `wss` 可达 |
 | **P3 升级** | 实时管线配置化、Opus（端侧具备后）、WebRTC / AOQ 直连、Postgres + pgvector | 同一端侧固件在三种模型后端下对话正常 |
@@ -660,7 +661,7 @@ P0 状态与 `vb_session`（`prototype_plan.md` M3）命名对应：LISTEN ≈ W
 | Token Plan Key 条款禁止后端使用（§2.3） | 误用导致 Key 被封，连带影响开发环境 | 网关只用按量付费 Key（现状已如此） |
 | 实时语音对话模型（P3）未实测：不在免费额度内 | P3 管线细节待核 | 评估期结束后再测 |
 | 工作空间域名对本账号 403 `Endpoint.AccessDenied` | 文档里 MaaS 域名的写法不可用 | 统一走 `dashscope.aliyuncs.com`；需要工作空间域名时先在控制台排查授权 |
-| IMA ADPCM 帧格式未定义（G6） | 设备编码器与网关解码器对不上 | §4.0 建议回写 P0 协议后冻结 |
+| 设备端 ADPCM 编码器尚未实现（G6 已定稿） | 编码器与网关解码器对不上（半字节顺序写反即全噪声） | 按 P0 协议 §2.1 实现，主机回归用 `audioop` 逐字节对照 |
 | 8 kHz 档对儿童语音的识别率 | `low_cost` 档不可用 | 用儿童语音样本分别评估 8 kHz 与 16 kHz（P0 架构 §4.2 已提出） |
 | 文档与代码不一致（G7） | 按 P0 架构「当前完成度」表推进会落空 | 确认这些代码所在的工作副本并推送，或修正文档 |
 | 公网仍为 HTTP（G8） | 音频与 token 明文传输 | P1 前完成域名 + HTTPS；大陆 VPS 需 ICP 备案 |
@@ -678,7 +679,7 @@ P0 状态与 `vb_session`（`prototype_plan.md` M3）命名对应：LISTEN ≈ W
 ## 附录 A：配置键位（对齐 `gateway.env.example` 的命名）
 
 ```bash
-# ---- 现有键位（保持不变）----
+# ---- 现有键位（网关 0.2 的实际读法）----
 VB_GATEWAY_HOST=127.0.0.1
 VB_GATEWAY_PORT=18082
 VB_MODEL_MODE=echo                      # echo | openai_compatible
@@ -687,18 +688,21 @@ VB_MODEL_NAME=qwen3.8-flash           # qwen-turbo 已下架（404），不可�
 VB_MODEL_API_KEY=                       # 只在 VPS，mode 600
 VB_MODEL_TIMEOUT=12
 VB_ANSWER_MAX_CHARS=96
-VB_DEVICE_TOKEN=                        # 未配置时 /v1/audio 必须拒绝（G5）
+VB_DEVICE_TOKEN=                        # 设备 token
+VB_REQUIRE_DEVICE_TOKEN=1               # 置 1 时 token 未配置也一律 401（G5）；只有本机冒烟才留空
+VB_ADMIN_TOKEN=                         # /metrics 的管理 token；未配置则 /metrics 永远 404
 VB_LOG_LEVEL=INFO
-VB_ASR_MODE=stub                        # stub | bailian | openai_transcriptions（P0 新增实现）
-VB_ASR_URL=
-VB_ASR_API_KEY=
-VB_ASR_TIMEOUT=12
-VB_ASR_MAX_DURATION_MS=8000
-VB_ASR_MAX_PAYLOAD_LOW_COST=49152
-VB_ASR_MAX_PAYLOAD_STANDARD=81920
+VB_AUDIO_READ_TIMEOUT=10                # 读 /v1/audio body 的秒数，超时返回 408
 
-# ---- P0 建议新增 ----
-VB_DEVICE_QUOTA_AUDIO_SECONDS_PER_DAY=   # 按设备每日音频秒数配额（交接约定 §3）
+# ---- ASR（/v1/audio）----
+VB_ASR_MODE=stub                        # stub | bailian
+VB_ASR_API_KEY=                         # 缺省时回落到 VB_MODEL_API_KEY
+VB_ASR_WS_URL=wss://dashscope.aliyuncs.com/api-ws/v1/inference   # 通用域名；工作空间域名对本账号 403，勿用
+VB_ASR_MESSAGE_MODEL=qwen-audio-3.1-asr-flash-message            # 整段识别；免费额度约 2027-03 到期
+VB_ASR_TIMEOUT=12
+VB_DEVICE_QUOTA_AUDIO_SECONDS_PER_DAY=0  # 0 = 不限；按设备、按 UTC 日计
+# 档位上限（8000 ms / 49152 B / 81920 B）是 P0 契约常量，不走环境变量。
+# VB_ASR_STUB_TEXT / _DELAY / _FAIL / _EMPTY 只影响 stub 模式，供单元测试使用。
 
 # ---- P1 新增（流式服务）----
 VB_STREAM_HOST=127.0.0.1
@@ -706,8 +710,6 @@ VB_STREAM_PORT=18083
 VB_STREAM_HEARTBEAT_MS=20000
 VB_LLM_STREAM_MODEL=qwen3.8-flash
 VB_LLM_ENABLE_THINKING=false
-VB_ASR_WS_URL=wss://dashscope.aliyuncs.com/api-ws/v1/inference   # 工作空间域名对本账号 403，勿用
-VB_ASR_MESSAGE_MODEL=qwen-audio-3.1-asr-flash-message            # P0 整段识别；免费额度 100 万 token
 VB_ASR_WS_MODEL=qwen-audio-3.1-asr-flash-streaming               # P1 流式；免费额度 100 万 token
 VB_ASR_MAX_SILENCE_MS=600
 VB_TTS_WS_URL=wss://dashscope.aliyuncs.com/api-ws/v1/inference
@@ -733,8 +735,23 @@ curl -s http://127.0.0.1:18099/healthz
 curl -s -X POST http://127.0.0.1:18099/v1/chat -H 'Content-Type: application/json' \
   -H 'Authorization: Bearer t0ken' \
   -d '{"version":1,"type":"chat","device_id":"host","session_id":"s1","seq":1,"text":"hello"}'
-# /v1/audio 接入后按 docs/vps-audio-asr-requirements.md §9 逐条取证
 ```
+
+单元测试（标准库 `unittest`，stub/fake，不联网、不用 Key；2026-12-27 本机 37 项全绿，CI 跑 Python 3.12 / 3.13）：
+
+```bash
+python -m unittest discover -s products/linux-buddy/vps-gateway/tests -v
+```
+
+网关端到端（真实百炼模型；先跑上面的 `bailian_probe.py tts` 生成样本语音，或自备 16 kHz 单声道 PCM16）：
+
+```bash
+python -I products/linux-buddy/vps-gateway/probes/gateway_e2e.py /path/to/key.txt
+#   自动拉起网关（VB_ASR_MODE=bailian，VB_MODEL_MODE=openai_compatible），
+#   把同一段语音编码成 ADPCM，分别以 standard / low_cost 上传，打印 transcript、answer 与耗时行
+```
+
+2026-12-27 实测（开发机，3.65 s 语音「你好呀，我是你的小伙伴。今天想聊点什么？」）：两档 transcript 均与原文一致（仅标点差异）；整次请求 1.9–2.0 s = 解码 42–74 ms + ASR 0.9–1.0 s + 模型 0.9–1.1 s。
 
 上游端点探测（`[实测]` 2026-12-27 全部通过；用按量付费通用 Key，不要用 `sk-sp-` 套餐 Key）：
 
@@ -752,8 +769,13 @@ Key 文件放在仓库外，一行 `sk-ws-…`；脚本只读取不打印。每�
 
 | 项 | 状态 |
 |---|---|
-| 现有网关 `/healthz`、`/v1/chat`（成功、401、400、404）、`/v1/audio` 未实现、无 `/metrics` | `[实测]` 本机 echo 模式 |
-| `/v1/chat` 接受负数 `seq`（G3） | `[实测]` `seq:-1` 返回 200 |
+| 网关 0.1 基线：`/healthz`、`/v1/chat`（成功、401、400、404） | `[实测]` 本机 echo 模式 |
+| 网关 0.2：`/v1/audio` 全部分支（鉴权、头校验、413、chunked、时长不符、408、ASR 失败/空/超时、模型失败、429、30 连发、日志无敏感信息）、`/metrics`、ADPCM 与 WebSocket 编解码 | `[实测]` `unittest` 37 项全绿 |
+| `/v1/chat` 的 `seq:-1`（G3） | `[实测]` 0.1 返回 200；0.2 起返回 400 |
+| `/v1/audio` 真实上游（`qwen-audio-3.1-asr-flash-message` + `qwen3.8-flash`，按量付费 Key） | `[实测]` 16 kHz 与 8 kHz 均返回 `voice_result`，文本与原文一致，1.9–2.0 s |
+| IMA ADPCM 半字节顺序 | `[实测]` `audioop` 为高半字节在前；错序解码平均样本误差 16324（满幅 32767），网关已按此定稿并回写协议 §2.1 |
+| `.github/workflows/vps-gateway.yml` | `未执行`（推送后由 GitHub 触发） |
+| 部署到 VPS、systemd 重启后健康检查（交接约定 §9 第 8 条） | `未执行` |
 | Token Plan 端点 `GET /models` | `[实测]` 200，25 模型，含 3 个 `qwen-audio-3.0-*` |
 | `chat/completions` + `tools`（`qwen3.8-flash` / `qwen3.7-plus`） | `[实测]` 200，正确 `tool_calls`；默认带 `reasoning_content` |
 | 通用 DashScope 端点 + 套餐 Key | `[实测]` 401 `invalid_api_key` |

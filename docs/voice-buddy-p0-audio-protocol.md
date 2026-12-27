@@ -13,7 +13,7 @@ VPS 完成。P0 采用一次性短语音上传，P1 再改成流式二进制帧�
 | profile | `low_cost` 或 `standard` |
 | sample_rate | `8000` 或 `16000` |
 | channels | `1` |
-| sample_width | 4 bit 编码样本 |
+| sample_width | 4 bit 编码样本，高半字节在前（见 2.1） |
 | max_duration | 8 秒 |
 | max_payload | 48 KiB（8 kHz）或 80 KiB（16 kHz） |
 | transport | `POST /voice-buddy/v1/audio` |
@@ -26,6 +26,35 @@ ASR 供应商需要更高采样率时在 VPS 统一重采样。
 
 重采样只解决接口格式兼容，不会恢复 8 kHz 采集时已经丢失的高频信息。产品选择
 `low_cost` 前，应使用儿童语音样本分别评估 8 kHz 和 16 kHz 的识别率。
+
+### 2.1 ADPCM 码流格式（G6，2026-12-27 定稿）
+
+`X-VB-Codec: ima_adpcm` 的请求体是**无 WAV 头、无块头、无填充**的连续 IMA ADPCM 码流。
+
+| 项 | 规定 |
+|---|---|
+| 算法 | 经典 Intel/IMA ADPCM：先用当前 step index 取 step 计算 `diff`，再按 3 位幅值更新 step index（`index_table = {-1,-1,-1,-1,2,4,6,8}`，89 项 step 表） |
+| 初始状态 | 每个请求从 `predictor = 0`、`step index = 0` 开始；一个请求就是一段独立语音，不跨请求延续状态 |
+| 半字节顺序 | **高半字节在前**：每个字节的 bit 7..4 是第 1 个样本，bit 3..0 是第 2 个样本 |
+| 长度 | `Content-Length = sample_rate × duration_ms ÷ 2000`（16 kHz 每秒 8000 字节，8 kHz 每秒 4000 字节）；样本数为奇数时末字节低半字节补 0 |
+| 参考实现 | 与 Python 标准库 `audioop.lin2adpcm(pcm16, 2, None)` / `audioop.adpcm2lin(data, 2, None)` 逐字节一致（Python ≤ 3.12 自带） |
+
+这样定义是为了给设备端编码器一个现成的对照物：主机回归里用 Python 标准库把同一段
+PCM16 编码，与 C 编码器的输出逐字节比较即可，不需要另写参考模型。
+
+参考向量（按 Intel 参考算法手工推算，已与 `audioop` 核对）：
+
+| 码流（十六进制） | 解码得到的 PCM16 |
+|---|---|
+| `55` | `8, 22` |
+| `15` | `1, 9` |
+| `DD` | `-8, -22` |
+| `55 55 55` | `8, 22, 44, 74, 120, 188` |
+| `7F 77` | `11, -19, 44, 180` |
+
+网关解码器与这组向量的测试在 `products/linux-buddy/vps-gateway/`（`voice_gateway.py`
+的 `ima_adpcm_decode()`、`tests/test_gateway.py`）。半字节顺序写反时解码结果全是噪声
+（实测平均样本误差 16324，满幅 32767），所以设备编码器接入时必须先过这组向量。
 
 ## 3. HTTP 请求
 
@@ -54,8 +83,9 @@ X-VB-Duration-Ms: 4200
 
 - `Authorization` 与设备身份
 - `X-VB-Version`、编码、采样率和声道数
-- `Content-Length` 和最大时长
-- `session_id` 长度与 `seq` 是否为非负整数
+- `Content-Length` 和最大时长：`X-VB-Duration-Ms` 不超过 8000，超出返回 413 `audio_too_large`；
+  `Content-Length` 与 `sample_rate × duration_ms ÷ 2000` 相符（容差 `max(256, 期望长度 ÷ 4)` 字节）
+- `session_id` 长度与 `seq` 是否为非负整数：`X-VB-Device-Id`、`X-VB-Session-Id` 为 1–64 个 `[A-Za-z0-9._:-]`
 - 请求结束后 ADPCM 数据是否完整
 
 ## 4. HTTP 响应

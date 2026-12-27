@@ -1,0 +1,28 @@
+name: vps-gateway (P0 /v1/audio unit tests)
+
+on:
+  push:
+    paths:
+      - "products/linux-buddy/vps-gateway/**"
+      - ".github/workflows/vps-gateway.yml"
+  pull_request:
+    paths:
+      - "products/linux-buddy/vps-gateway/**"
+      - ".github/workflows/vps-gateway.yml"
+
+jobs:
+  unit:
+    # 3.12 still ships audioop (bit-exact oracle for the ADPCM codec);
+    # 3.13 has no audioop and exercises the reference-encoder fixture path.
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: gateway unit tests (stdlib unittest, no network, no keys)
+        run: python -m unittest discover -s products/linux-buddy/vps-gateway/tests -v
