@@ -43,6 +43,9 @@ sdk/common/tests/test_cloud_proto
 sdk/common/tests/test_session
 sdk/common/tests/test_adpcm
 sdk/common/tests/test_pipe
+sdk/common/tests/test_http
+sdk/common/tests/test_cloud_http
+sdk/common/tests/test_cloud_client
 products/host-buddy/build/
 products/host-buddy/tests/test_m1
 products/host-buddy/tests/test_wifi_sm

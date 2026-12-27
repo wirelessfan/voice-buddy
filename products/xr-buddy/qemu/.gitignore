@@ -17,4 +17,10 @@ fw/gcc/.build-*/
 fw/gcc/vb_network.axf
 fw/gcc/vb_network.bin
 fw/gcc/vb_network.map
+# Voice app build (VB_APP=voice)
+fw/gcc/vb_voice.axf
+fw/gcc/vb_voice.bin
+fw/gcc/vb_voice_xip.bin
+fw/gcc/vb_voice.map
+fw/gcc/vb_voice_config.stamp
 __pycache__/

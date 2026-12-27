@@ -16,7 +16,13 @@
 #define PRJCONF_MAIN_THREAD_PRIO        OS_THREAD_PRIO_APP
 
 /* main thread stack size */
+#ifdef VB_APP_VOICE
+/* the voice app owner loop keeps a 320-byte frame buffer, the pipe call
+ * stack and printf; the cloud/TLS work runs in its own worker task */
+#define PRJCONF_MAIN_THREAD_STACK_SIZE  (6 * 1024)
+#else
 #define PRJCONF_MAIN_THREAD_STACK_SIZE  (2 * 1024)
+#endif
 
 /* image flash ID */
 #define PRJCONF_IMG_FLASH               0
@@ -73,7 +79,9 @@
 /* app pm mode enable/disable: keep the tick source simple */
 #define PRJCONF_PM_EN                   0
 
-/* network and wlan enable/disable */
+/* network and wlan enable/disable: 0 for every QEMU app. The virtual WIFIC
+ * port (port/qemu/wific.c) starts lwIP itself; enabling the SDK WLAN stack
+ * would pull the real RF driver into the image and overflow SRAM. */
 #define PRJCONF_NET_EN                  0
 
 /* sys ctrl thread: it only serves console commands */

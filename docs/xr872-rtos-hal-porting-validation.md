@@ -96,11 +96,69 @@ Linux QEMU 来自 `wirelessfan/qemu-ext` 提交 `b7dc4cef09360358785e64c891db652
   `process` 可由 host 侧 `aec_mock.c` 联调，但不得宣称 AEC 已工作。
 - 待样机验证：MIC 灵敏度/底噪、PA THD+N、AEC LPF、ERLE/双讲、声学延迟。
 
-## P4 共用产品语音链路 — 未开始
+## P4 共用产品语音链路 — QEMU 已验（局部 host 已验）
 
-接线 `audio → pipe → session → cloud audio source → voice_result` 与 TLS 传输未做；
-`vb_cloud_ops.upload_audio` 尚无 XR872 lwIP/TLS 实现（当前 `xr872_network.c` 仅注入
-osal/wifi/net）。后续按任务书 P4 执行。
+### 公共层（`sdk/common/`，host 回归）
+
+- `vb_http.c/.h`：HTTP/1.1 请求头（`/v1/audio` 全量 X-VB-* 头 + `Content-Length` + `Connection: close`；
+  `/v1/chat` JSON 头）、`vb_http_audio_meta_valid()` 契约校验、响应解析（状态行/头/`Content-Length`、
+  chunked 拒绝、`VB_ERR_NOT_READY` 部分头）、`vb_http_response_complete()`。
+- `vb_cloud_http.c/.h`：一次同步 HTTP 事务（open→写头→源流式 body→收响应），响应暂存放在
+  客户端结构体 `raw[6145]`（不进栈），整请求 `millis` 截止，`should_stop/stop_ctx` 协作取消。
+- `vb_cloud_client.c/.h`：`vb_cloud_ops_t` 状态机——单上传槽位、元数据与 id 复制、exactly-once
+  `done_cb`、取消（队列中/读取中/断连 → `VB_ERR_CANCELED`）、408 重试一次、502 退避（2×）重试一次、
+  400/401/413/429 终结并回传 `VB_ERR_CLOUD_HTTP(status)`、`send/ping` 同步且与上传互斥。
+- 新增 host 回归（WSL `make -C sdk/common CC=gcc AR=ar test` 全 PASS）：
+  `test_http`、`test_cloud_http`、`test_cloud_client`（含 100 轮、取消/迟到响应、408/502 重试、
+  URL/前缀/流式 body/截止时间/截断/过大回复）。
+
+### XR872 port（`products/xr-buddy/port/`）
+
+- `xr872_tls.c/.h`：`vb_http_transport_t` 的 TCP/`mbed TLS 2.16` 实现；socket 走共用
+  `vb_net_ops`；TLS 用 `MBEDTLS_SSL_VERIFY_REQUIRED` + CA 链 + hostname/SNI；`mbed TLS` 通过
+  `xr872_mbedtls_config.h`（ECDHE_RSA/ECDHE_ECDSA + AES-GCM/CBC + P-256/P-384、TLS1.2、4 KiB 记录）
+  重建到 build-local `libvbmbedtls.a`（SDK 预编译库只有 RSA 密钥交换，现代反代不可用）；
+  `mbedtls_hardware_poll` 走 `HAL_TRNG_Extract`+`OS_Rand32`；`mbedtls_platform_gmtime_r`
+  用不依赖 libc 的 civil-from-days 实现（避免 newlib gmtime 拉入 tz/stdio/abort 桩）；
+  SNTP `vb_xr872_tls_sync_time()` 校时。
+- `xr872_cloud.c/.h`：`vb_cloud_ops_t` 端口——cloud worker 任务（12288 B 栈，`cloud_worker`）、
+  wake semaphore、互斥锁、`vb_cloud_client_process()` 驱动、`vb_xr872_cloud_busy()`。
+- `xr872_network.h/.c`：新增 `vb_xr872_network_init_extra()`，把 audio/cloud 等 hooks 合入同一次
+  platform 注册（`xr872_voice.mk` 组合用）。
+
+### 共用语音应用（`products/xr-buddy/app/`）
+
+- `voice_app.c/.h`：audio worker `on_frame` → SPSC ring（50×160 样本）→ owner poll：`vb_pipe` VAD/端点/
+  IMA ADPCM → `vb_session_submit_audio` → cloud source（ADPCM 缓冲 app 持有至完成）→ `voice_result`
+  → `on_answer` → `vb_session_speak_done` → READY；`cloud_busy` 等待、cancel_every 注入、
+  `target_answers` 停止条件。录音/播放内存：ADPCM 64 KB + ring 16 KB + pipe 约 11 KB。
+- `voice_main.c`：HW/QEMU 同一入口：`platform_init` → cloud init → `network_init_extra` →
+  Wi-Fi connect → SNTP（HTTPS）→ `vb_voice_app`；QEMU 自动触发（gap 10 ms），硬件用 TALK 键
+  （`vb_board_keys_poll` 消抖边沿）。
+- 配置：`qemu/fw/voice_config.h`（QEMU 默认 `http://10.0.2.2:18082`、`qemu-voice-0001`、100 轮）、
+  `firmware/voice_config.h`（`voice_local.h` 注入 SSID/token/URL/CA，未提交）。
+- `port/xr872_voice.mk`：`VB_APP=voice` 组合（公共层 + audio/tls/cloud/voice_app/voice_main +
+  qemu 或 hw WLAN backend）；`qemu/fw/gcc/Makefile` 增加 mbedtls 重建、`VB_VOICE_*` 构建变量、
+  `voice_ca_gen.h` 生成与 `vb_voice_config.stamp`（配置变化才重编 voice_main）。
+
+### QEMU guest 验证（WSL，Linux QEMU `b7dc4ce`，SDK `6a3c553`，stub 网关 `VB_ASR_MODE=stub VB_MODEL_MODE=echo`）
+
+| 项 | 命令 | 结果 |
+|---|---|---|
+| 交叉编译 `VB_APP=voice`（HTTP，`VB_VOICE_ROUNDS=100`） | `make -C products/xr-buddy/qemu/fw/gcc NETWORK_ONLY=y VB_APP=voice __CONFIG_ROM=y VB_VOICE_ROUNDS=100` | rc=0，text 187004 / data 1596 / bss 188280 |
+| 100 轮闭环（虚拟麦 `hello_16k.pcm`） | `python3 products/xr-buddy/qemu/run-voice.py --mic-file products/xr-buddy/qemu/fixtures/hello_16k.pcm --timeout 480` | `answers=100 errors=6`，`result=0`；网关 100 个 `/v1/audio` 全 200；`frames_dropped=0`、`pipe_failures=0`；6 次短暂 `status=-7` 均在下一轮自动恢复（网关未收到对应请求） |
+| 取消注入（每 3 次取消一次） | `VB_VOICE_ROUNDS=6 VB_VOICE_CANCEL_EVERY=3` + `run-voice.py` | `answers=6 canceled=2`，`cloud uploads=8 ok=6 canceled=2 fail=0`；网关看到被取消轮次因连接被中断以 400 收尾，不污染后续 |
+| HTTPS 自签 CA/主机名 | `VB_VOICE_URL=https://10.0.2.2:18443/voice-buddy VB_VOICE_SERVER_NAME=voice-buddy.test VB_VOICE_CA_FILE=.../ca.pem VB_VOICE_NTP_SERVER=10.0.2.2` + `tls_gateway_proxy.py` + `sntp_stub.py` | `sntp rc=0 time_plausible=1`；3 轮全 200；`answers=3 errors=0` |
+| 证书校验拒绝 | 同上但不带 `CA_FILE` | 每轮 `status=-4`（VERIFY_REQUIRED 失败），网关 0 请求 |
+| 主机名不匹配拒绝 | 带正确 CA，`VB_VOICE_SERVER_NAME=wrong-name.test` | 每轮 `status=-7`（hostname 校验失败），网关 0 请求 |
+| 断线重连（QMP link down/up） | `run-voice.py --down-after 5 --restore-after 8` | 断链当轮 `status=-6`，`wifi disconnected reason=4/6` → 恢复后 `wifi connected`，后续轮继续 `answer`，`result=0` |
+| 硬件 DBG profile（XIP SDK 库隔离） | `make -C products/xr-buddy/firmware/gcc VB_APP=voice VB_BOARD=dbg __CONFIG_ROM=y __CONFIG_XIP=y VB_SDK_LIB_DIR=/root/vb/vbxip-libs` | rc=0，text 439748 / data 2408 / bss 172016，`vb_voice.axf` 5,240,744 B |
+| 既有回归 | qtest `all`、`NETWORK_ONLY=y VB_APP=network`、`sdk/common test`、`xr-buddy/tests`、`host-buddy`、网关 7 项 unittest | 全部通过（qtest text 127140，network text 93368） |
+
+- 真板项（HTTPS 对真实 VPS 域名、真实 AP/RF、SNTP 实际时延、MIC 声学、真实 ASR）**待样机验证 / 待真实云联调**；
+  本地 HTTPS 仅证明证书链/主机名校验代码路径，不把自签证书写成公网验证通过。
+- AEC 仍不注册；`vb_voice_app` 不依赖 `vb_aec_ops`（可选旁路）。
+- `resolve()` 不重试 DNS（连接失败由 session 回 LISTEN，下一轮重试）；`xr872_net_lwip` 4 连接槽不变。
 
 ## P5 PM / Flash / OTA — 未开始
 
@@ -110,10 +168,11 @@ osal/wifi/net）。后续按任务书 P4 执行。
 ## 本阶段未做/未验证（如实标注）
 
 - 真板（EVT V2）尚未回板：所有硬件电平、晶振、Flash/XIP、WDG 复位、按键消抖、音频
-  声学与 RF 均 **待样机验证**。
+  声学与 RF 均 **待样机验证**；`VB_APP=voice` 硬件只完成交叉编译，未上板。
 - `heap_free_bytes()` 仍为 0（ROM/newlib 无 free-size 查询）；任务栈高水位接口已提供
   （`vb_xr872_osal_task_stack_min_free`），未做运行期预算报告。
-- P4/P5 未实施。
+- P5 未实施。
+- 真实 VPS/ASR 语音联调未执行（本地仅 stub ASR/echo model）；HTTPS 仅有自签本地联调。
 
 ## 复现命令（本次实际执行）
 
@@ -121,6 +180,8 @@ osal/wifi/net）。后续按任务书 P4 执行。
 # host（WSL）
 make -C sdk/common CC=gcc AR=ar test
 make -C products/xr-buddy/tests CC=gcc test
+make -C products/host-buddy test
+(cd products/linux-buddy/vps-gateway && python3 -m unittest discover -p 'test_*.py')
 # 交叉编译（WSL，SDK=/root/vb/fwlinux/sdk CC=/root/vb/xpack/bin）
 make -C products/xr-buddy/firmware/gcc ROOT_PATH=$SDK CC_DIR=$CC __CONFIG_ROM=y VB_BOARD=dbg VB_APP=bringup
 make -C products/xr-buddy/firmware/gcc ROOT_PATH=$SDK CC_DIR=$CC __CONFIG_ROM=y VB_BOARD=evb VB_APP=bringup
@@ -128,8 +189,24 @@ make -C products/xr-buddy/firmware/gcc ROOT_PATH=$SDK CC_DIR=$CC __CONFIG_ROM=y 
 make -C products/xr-buddy/firmware/gcc ROOT_PATH=$SDK CC_DIR=$CC __CONFIG_XIP=y sdk-libs-clean sdk-libs
 make -C products/xr-buddy/firmware/gcc ROOT_PATH=$SDK CC_DIR=$CC __CONFIG_ROM=y VB_BOARD=dbg VB_APP=bringup __CONFIG_XIP=y all image
 make -C products/xr-buddy/qemu/fw/gcc ROOT_PATH=$SDK CC_DIR=$CC -j8 all VB_NET_PORT=18082
-# QEMU（Linux 版，WSL）
+# P4 voice app（QEMU，HTTP 100 轮；stub 网关先行启动）
+make -C products/xr-buddy/qemu/fw/gcc ROOT_PATH=$SDK CC_DIR=$CC NETWORK_ONLY=y VB_APP=voice \
+  __CONFIG_ROM=y -j8 all VB_NET_PORT=18082 VB_VOICE_ROUNDS=100
 VB_GATEWAY_PORT=18082 VB_MODEL_MODE=echo VB_ASR_MODE=stub python3 products/linux-buddy/vps-gateway/voice_gateway.py &
+python3 products/xr-buddy/qemu/run-voice.py --qemu $QEMU --rom $ROM \
+  --firmware products/xr-buddy/qemu/fw/gcc/vb_voice.axf \
+  --mic-file products/xr-buddy/qemu/fixtures/hello_16k.pcm --timeout 480
+# P4 HTTPS 本地联调（自签 CA；tls_gateway_proxy.py 18443 -> 18082，sntp_stub.py 123）
+bash products/xr-buddy/qemu/tools/make_tls_certs.sh /tmp/certs voice-buddy.test
+python3 products/xr-buddy/qemu/tools/tls_gateway_proxy.py 18443 18082 /tmp/certs/server.pem /tmp/certs/server.key &
+python3 products/xr-buddy/qemu/tools/sntp_stub.py 123 &
+make -C products/xr-buddy/qemu/fw/gcc ROOT_PATH=$SDK CC_DIR=$CC NETWORK_ONLY=y VB_APP=voice __CONFIG_ROM=y \
+  VB_VOICE_ROUNDS=3 VB_VOICE_URL=https://10.0.2.2:18443/voice-buddy VB_VOICE_SERVER_NAME=voice-buddy.test \
+  VB_VOICE_CA_FILE=/tmp/certs/ca.pem VB_VOICE_NTP_SERVER=10.0.2.2 -j8 all VB_NET_PORT=18082
+# 硬件 DBG voice（XIP 库隔离在 /root/vb/vbxip-libs）
+make -C products/xr-buddy/firmware/gcc ROOT_PATH=$SDK CC_DIR=$CC VB_APP=voice VB_BOARD=dbg __CONFIG_ROM=y \
+  __CONFIG_XIP=y VB_SDK_LIB_DIR=/root/vb/vbxip-libs -j8 all VB_NET_PORT=18082 VB_VOICE_ROUNDS=0
+# QEMU（Linux 版，WSL）qtest
 QEMU_EXE=... ROM_FILE=... FW_AXF=products/xr-buddy/qemu/fw/gcc/vb_qemu.axf OUT_DIR=/tmp/run5 \
   RUN_TIMEOUT=180 PYTHON=python3 VB_QEMU_MOCK=0 bash products/xr-buddy/qemu/run-qtest.sh
 # 部署状态机（含新的 port/sdk-common 固件判定）

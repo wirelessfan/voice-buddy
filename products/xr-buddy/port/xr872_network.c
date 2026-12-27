@@ -1,7 +1,22 @@
 #include "xr872_network.h"
 #include <string.h>
 
+static void merge_extra(vb_xr872_hooks_t *hooks, const vb_xr872_hooks_t *extra)
+{
+    if (extra == NULL) return;
+    if (extra->audio.ops != NULL) hooks->audio = extra->audio;
+    if (extra->aec.ops != NULL) hooks->aec = extra->aec;
+    if (extra->pm.ops != NULL) hooks->pm = extra->pm;
+    if (extra->ota.ops != NULL) hooks->ota = extra->ota;
+    if (extra->cloud.ops != NULL) hooks->cloud = extra->cloud;
+}
+
 int vb_xr872_network_init(vb_xr872_network_t *ctx)
+{
+    return vb_xr872_network_init_extra(ctx, NULL);
+}
+
+int vb_xr872_network_init_extra(vb_xr872_network_t *ctx, const vb_xr872_hooks_t *extra)
 {
     vb_xr872_hooks_t hooks;
     int rc;
@@ -21,6 +36,7 @@ int vb_xr872_network_init(vb_xr872_network_t *ctx)
     hooks.wifi.ctx = &ctx->wifi;
     hooks.net.ops = vb_xr872_net_ops();
     hooks.net.ctx = &ctx->net;
+    merge_extra(&hooks, extra);
     rc = vb_xr872_port_init(&ctx->port, &hooks);
     if (rc != VB_OK) return rc;
     rc = vb_xr872_platform_register(&ctx->port);

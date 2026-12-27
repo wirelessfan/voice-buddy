@@ -57,6 +57,14 @@ typedef struct vb_cloud_audio_source {
     void *ctx;
 } vb_cloud_audio_source_t;
 
+/* done_cb status values used by the shared HTTP cloud client:
+ *   VB_OK                       complete 200 voice_result in json
+ *   VB_ERR_CANCELED             cancel_audio accepted; json is NULL
+ *   VB_ERR_CLOUD_HTTP(status)   the gateway answered with a non-200 HTTP
+ *                               status (json still holds its error body)
+ *   other negative vb_status_t  transport/format failure (no reply) */
+#define VB_ERR_CLOUD_HTTP(status) (VB_ERR_CLOUD_BASE - (int)(status))
+
 typedef struct vb_cloud_ops {
     int (*connect)(void *ctx, const vb_cloud_cfg_t *cfg,
                    void (*on_message)(void *ctx, vb_event_t ev, const void *data),

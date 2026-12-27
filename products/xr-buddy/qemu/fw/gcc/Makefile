@@ -61,14 +61,18 @@ include $(ROOT_PATH)/gcc.mk
 PROJECT := vb_qemu
 ifeq ($(NETWORK_ONLY),y)
   # Shared-app composition (VB_APP): network = Wi-Fi/lwIP bring-up probe,
-  # bringup = board self-test (LED/keys/reset reason/WDG) with no network.
+  # bringup = board self-test (LED/keys/reset reason/WDG) with no network,
+  # voice = the full voice conversation app (audio -> pipe -> session ->
+  # cloud /v1/audio -> voice_result), HW and QEMU sharing every source.
   VB_APP ?= network
   ifeq ($(VB_APP),bringup)
     PROJECT := vb_bringup
   else ifeq ($(VB_APP),network)
     PROJECT := vb_network
+  else ifeq ($(VB_APP),voice)
+    PROJECT := vb_voice
   else
-    $(error VB_APP must be network or bringup)
+    $(error VB_APP must be network, bringup or voice)
   endif
 endif
 PRJ_ROOT_PATH := $(abspath ..)
@@ -123,6 +127,8 @@ else
     include $(VB_ROOT)/products/xr-buddy/port/xr872_bringup.mk
     SRCS += $(VB_ROOT)/products/xr-buddy/app/bringup_main
     PRJ_EXTRA_SYMBOLS += -DVB_APP_BRINGUP=1
+  else ifeq ($(VB_APP),voice)
+    include $(VB_ROOT)/products/xr-buddy/port/xr872_voice.mk
   else
     include $(VB_ROOT)/products/xr-buddy/port/xr872_network.mk
     SRCS += $(VB_ROOT)/products/xr-buddy/app/network_main
@@ -146,7 +152,7 @@ OBJS := $(foreach src,$(SRCS),$(call vb_object,$(src)))
 define vb_compile
 $(call vb_object,$(1)): $(firstword $(wildcard $(1).c $(1).S $(1).s))
 	@mkdir -p $$(dir $$@)
-	$$(Q)$$(CC) $$(CC_FLAGS) $$(CC_SYMBOLS) $(if $(filter $(ROOT_PATH)/% $(PRJ_BOARD)/%,$(1)),-Wno-error=format -Wno-error=unused-const-variable,) -std=gnu99 $$(INCLUDE_PATHS) -MMD -MP -o $$@ $$<
+	$$(Q)$$(CC) $$(CC_FLAGS) $$(CC_SYMBOLS) $(if $(filter $(ROOT_PATH)/% $(PRJ_BOARD)/% $(VB_ROOT)/sdk/common/%,$(1)),-Wno-error=format -Wno-error=unused-const-variable,) -std=gnu99 $$(INCLUDE_PATHS) -MMD -MP -o $$@ $$<
 endef
 $(foreach src,$(SRCS),$(eval $(call vb_compile,$(src))))
 else
@@ -167,6 +173,37 @@ VB_NET_OBJ := $(filter %/qtest_net.o,$(OBJS))
 endif
 
 # ----------------------------------------------------------------------------
+# voice app: mbed TLS rebuilt with ECDHE + the optional CA bundle header
+# ----------------------------------------------------------------------------
+ifeq ($(VB_APP),voice)
+# The SDK's prebuilt libmbedtls.a only has RSA key exchange; the voice cloud
+# port needs ECDHE for current HTTPS servers. Rebuild the SDK's own mbedtls
+# 2.16.0 sources with port/xr872_mbedtls_config.h into a build-local archive
+# (linked before -lmbedtls so the SDK archive is not pulled for these).
+VB_MBEDTLS_DIR := $(ROOT_PATH)/src/net/mbedtls-2.16.0/library
+VB_MBEDTLS_BUILD := $(VB_BUILD_DIR)/mbedtls
+VB_MBEDTLS_LIB := $(VB_BUILD_DIR)/libvbmbedtls.a
+VB_MBEDTLS_OBJS := $(patsubst %.c,$(VB_MBEDTLS_BUILD)/%.o,$(notdir $(wildcard $(VB_MBEDTLS_DIR)/*.c)))
+PRJ_EXTRA_LIBS += $(VB_MBEDTLS_LIB)
+$(VB_MBEDTLS_LIB): $(VB_MBEDTLS_OBJS)
+	$(Q)rm -f $@ && $(AR) -crs $@ $^
+$(VB_MBEDTLS_BUILD)/%.o: $(VB_MBEDTLS_DIR)/%.c $(VB_ROOT)/products/xr-buddy/port/xr872_mbedtls_config.h
+	@mkdir -p $(dir $@)
+	$(Q)$(CC) $(CPU) -c $(DBG_FLAG) -fno-common -ffunction-sections -fdata-sections -fomit-frame-pointer -Os -DNDEBUG -Wall -Wno-error -std=gnu99 $(INCLUDE_PATHS) -DMBEDTLS_CONFIG_FILE=\"xr872_mbedtls_config.h\" -o $@ $<
+ifneq ($(VB_VOICE_CA_FILE),)
+# VB_VOICE_CA_FILE: PEM bundle turned into a C string header in the build
+# directory (voice_main.c includes it via -DVB_VOICE_CA_HEADER).
+VB_VOICE_CA_HDR := $(VB_BUILD_DIR)/voice_ca_gen.h
+CC_SYMBOLS += -DVB_VOICE_CA_HEADER=\"voice_ca_gen.h\"
+INCLUDE_PATHS += -I$(VB_BUILD_DIR)
+$(VB_VOICE_CA_HDR): $(VB_VOICE_CA_FILE)
+	@mkdir -p $(dir $@)
+	@{ echo 'static const char vb_voice_ca_pem[] ='; sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/^/"/' -e 's/$$/\\n"/' $(VB_VOICE_CA_FILE); echo ';'; echo '#define VB_VOICE_CA_PEM vb_voice_ca_pem'; echo '#define VB_VOICE_CA_LEN (sizeof(vb_voice_ca_pem))'; } > $@
+$(call vb_object,$(VB_ROOT)/products/xr-buddy/app/voice_main): $(VB_VOICE_CA_HDR)
+endif
+endif
+
+# ----------------------------------------------------------------------------
 # project make rules
 # ----------------------------------------------------------------------------
 include $(PRJ_MAKE_RULES)
@@ -179,7 +216,7 @@ ifeq ($(NETWORK_ONLY),y)
   ifneq ($(VB_SDK_LIB_DIR),)
     LIBRARY_PATHS := $(foreach dir,$(VB_SDK_LIB_DIR),-L$(dir)) $(LIBRARY_PATHS)
   endif
-  $(PROJECT).$(ELF_EXT): $(OBJS)
+  $(PROJECT).$(ELF_EXT): $(OBJS) $(if $(VB_MBEDTLS_LIB),$(VB_MBEDTLS_LIB))
 	$(Q)$(CC) -E -P -CC $(CC_SYMBOLS) -o $(PROJECT_LD) - < $(LINKER_SCRIPT)
 	$(Q)$(CC) -E -P -CC $(CC_SYMBOLS) -o rom_symbol.ld - < $(ROM_SYMBOL_FILE)
 	$(file >$(PROJECT).link.rsp,$(OBJS) $(LIBRARIES))
@@ -202,6 +239,20 @@ vb_net_config.stamp: FORCE
 	@printf '%s|%s\n' '$(VB_NET_PORT)' '$(VB_NET_DEVICE_TOKEN)' > $@.tmp
 	@if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv -f $@.tmp $@; fi
 $(VB_NET_OBJ): vb_net_config.stamp
+endif
+
+# voice_main.o bakes VB_VOICE_* build values (URL, token, rounds, cancel hook,
+# CA header) and make only looks at file times: the stamp rule rebuilds it
+# only when one of the values changed (same idea as vb_net_config.stamp).
+ifeq ($(VB_APP),voice)
+.PHONY: FORCE
+FORCE:
+vb_voice_config.stamp: FORCE
+	@printf '%s|%s|%s|%s|%s|%s|%s|%s\n' '$(VB_VOICE_URL)' '$(VB_VOICE_TOKEN)' \
+	  '$(VB_VOICE_ROUNDS)' '$(VB_VOICE_CANCEL_EVERY)' '$(VB_VOICE_SERVER_NAME)' \
+	  '$(VB_VOICE_NTP_SERVER)' '$(VB_VOICE_CA_FILE)' '$(VB_VOICE_ROUNDS)' > $@.tmp
+	@if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv -f $@.tmp $@; fi
+$(call vb_object,$(VB_ROOT)/products/xr-buddy/app/voice_main): vb_voice_config.stamp
 endif
 
 # ----------------------------------------------------------------------------

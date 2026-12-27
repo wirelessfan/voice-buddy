@@ -1,5 +1,7 @@
 network_local.h
+voice_local.h
 gcc/.build-*/
+gcc/vb_voice_config.stamp
 gcc/*.axf
 gcc/*.bin
 gcc/*.map

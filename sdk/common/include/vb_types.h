@@ -21,6 +21,7 @@ typedef enum vb_status {
     VB_ERR_TIMEOUT = -6,
     VB_ERR_IO = -7,
     VB_ERR_STATE = -8,
+    VB_ERR_CANCELED = -9,   /* the caller asked to stop the in-flight operation */
 
     /* 模块错误码分段：port/ 可在对应基址上减去小偏移，便于定位来源 */
     VB_ERR_OSAL_BASE = -1000,

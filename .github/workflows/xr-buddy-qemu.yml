@@ -136,6 +136,13 @@ jobs:
           make -C products/xr-buddy/qemu/fw/gcc ROOT_PATH="$PWD/sdk" CC_DIR="$PWD/xpack/bin" \
             -j"$(nproc)" all VB_NET_PORT="$GATEWAY_PORT"
           ls -l products/xr-buddy/qemu/fw/gcc/vb_qemu.axf
+      - name: build the voice app firmware (shared audio -> pipe -> cloud loop)
+        run: |
+          set -euo pipefail
+          make -C products/xr-buddy/qemu/fw/gcc ROOT_PATH="$PWD/sdk" CC_DIR="$PWD/xpack/bin" \
+            NETWORK_ONLY=y VB_APP=voice __CONFIG_ROM=y \
+            -j"$(nproc)" all VB_NET_PORT="$GATEWAY_PORT" VB_VOICE_ROUNDS=100
+          ls -l products/xr-buddy/qemu/fw/gcc/vb_voice.axf
       - name: pack the QEMU kit
         run: |
           set -euo pipefail
@@ -166,6 +173,25 @@ jobs:
             bash products/xr-buddy/qemu/run-qtest.sh
           grep -a 'audio device=' "$RUNNER_TEMP/gateway.log"
           grep -q 'audio device=qemu-0001' "$RUNNER_TEMP/gateway.log"
+      - name: voice app 100-round loop against the stub gateway
+        run: |
+          set -euo pipefail
+          cd products/linux-buddy/vps-gateway
+          VB_GATEWAY_PORT="$GATEWAY_PORT" VB_MODEL_MODE=echo VB_ASR_MODE=stub \
+            python3 voice_gateway.py > "$RUNNER_TEMP/gateway-voice.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/gateway-voice.pid"
+          cd "$GITHUB_WORKSPACE"
+          trap 'kill "$(cat "$RUNNER_TEMP/gateway-voice.pid")" 2>/dev/null || true' EXIT
+          for _ in $(seq 1 40); do
+            curl -fsS -m 2 "http://127.0.0.1:$GATEWAY_PORT/healthz" >/dev/null 2>&1 && break
+            sleep 0.5
+          done
+          python3 products/xr-buddy/qemu/run-voice.py \
+            --qemu "$PWD/out/qemu-system-arm" --rom "$PWD/out/xr872_rom.bin" \
+            --firmware "$PWD/products/xr-buddy/qemu/fw/gcc/vb_voice.axf" \
+            --mic-file "$PWD/products/xr-buddy/qemu/fixtures/hello_16k.pcm" \
+            --timeout 480 --log "$RUNNER_TEMP/qtest/voice.log"
+          test "$(grep -a -c 'audio device=qemu-voice-0001' "$RUNNER_TEMP/gateway-voice.log")" -eq 100
       - uses: actions/upload-artifact@v4
         with:
           name: xr-buddy-qemu-kit
