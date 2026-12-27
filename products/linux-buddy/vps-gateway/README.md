@@ -101,12 +101,38 @@ python -I products/linux-buddy/vps-gateway/probes/gateway_e2e.py /path/to/key.tx
 The key file lives outside the repository (one line, `sk-ws-...`); both scripts
 read it and never print it.
 
+## Continuous deployment on the VPS (pull model)
+
+`deploy/deploy.sh`, started by `voice-buddy-deploy.timer` every two minutes, keeps
+the VPS in step with `main` without any GitHub credential:
+
+1. fetch `main`; stop unless the head commit changed and the change touches a
+   runtime file (`voice_gateway.py`, `deploy_vps.sh`, the unit, `deploy/`);
+2. wait until every GitHub check run of that commit succeeded;
+3. run the unit tests on the VPS;
+4. install and restart, wait for `/healthz`, run `deploy/selfcheck.py` through the
+   public Caddy route;
+5. roll back to the previous installation on any failure, and do not retry that commit.
+
+One-time setup, as root on the VPS, from any checkout of the repository:
+
+```bash
+bash products/linux-buddy/vps-gateway/deploy/bootstrap.sh
+```
+
+State and logs live in `/var/lib/voice-buddy-deploy` (`deployed_sha`, `failed_sha`,
+`unittest.log`, `install.log`); follow the timer with
+`journalctl -u voice-buddy-deploy -f`. The VPS follows `main`: a manual install from
+another checkout is replaced the next time `main` changes a runtime file.
+`deploy/deploy.sh --force` redeploys the current head.
+
 ## VPS install
 
-The repeatable installer is `deploy_vps.sh`. It creates the unprivileged
-`voicebuddy` user, installs the unit and starts the service. It never writes a
-model key. Edit `/etc/voice-buddy/gateway.env` on the VPS, keep mode 600, then
-restart with `systemctl restart voice-buddy-gateway`.
+`deploy_vps.sh` installs the files for a one-off deployment (`deploy/deploy.sh`
+calls it on every update). It creates the unprivileged `voicebuddy` user, installs
+the unit and restarts the service. It never writes a model key and never touches an
+existing `gateway.env`. Edit `/etc/voice-buddy/gateway.env` on the VPS, keep mode
+600, then restart with `systemctl restart voice-buddy-gateway`.
 
 The initial echo + stub mode proves networking without consuming model quota.
 Switch to `VB_ASR_MODE=bailian` and `VB_MODEL_MODE=openai_compatible` only after

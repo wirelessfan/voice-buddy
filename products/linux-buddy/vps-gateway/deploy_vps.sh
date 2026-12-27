@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Install the gateway files on the VPS. Secrets are created separately.
+# Install the gateway files on the VPS and (re)start the service. Secrets are
+# created separately: an existing gateway.env is never touched. deploy/deploy.sh
+# wraps this script with the CI gate, unit tests, self-check and rollback.
 set -euo pipefail
 umask 077
 
@@ -24,5 +26,7 @@ fi
 chown -R voicebuddy:voicebuddy "$INSTALL_ROOT" /var/log/voice-buddy
 chmod 600 "$ENV_DIR/gateway.env"
 systemctl daemon-reload
-systemctl enable --now voice-buddy-gateway.service
+systemctl enable voice-buddy-gateway.service
+# restart also starts a stopped unit, and reloads code that changed under a running one
+systemctl restart voice-buddy-gateway.service
 systemctl --no-pager --full status voice-buddy-gateway.service

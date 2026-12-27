@@ -1,0 +1,14 @@
+[Unit]
+Description=voice-buddy gateway continuous deployment (fetch main, CI gate, test, install, self-check)
+Documentation=file:///opt/voice-buddy-deploy/repo/products/linux-buddy/vps-gateway/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash /opt/voice-buddy-deploy/repo/products/linux-buddy/vps-gateway/deploy/deploy.sh
+User=root
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectHome=yes
+TimeoutStartSec=900

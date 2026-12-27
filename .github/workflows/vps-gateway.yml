@@ -26,3 +26,34 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: gateway unit tests (stdlib unittest, no network, no keys)
         run: python -m unittest discover -s products/linux-buddy/vps-gateway/tests -v
+
+  deploy-kit:
+    # The VPS deploy kit must stay usable: scripts parse, and selfcheck.py passes
+    # against a stub gateway both anonymous and token-protected.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: deploy scripts parse
+        run: |
+          for f in products/linux-buddy/vps-gateway/deploy/*.sh products/linux-buddy/vps-gateway/deploy_vps.sh; do bash -n "$f"; done
+          python -m py_compile products/linux-buddy/vps-gateway/deploy/selfcheck.py
+      - name: selfcheck against an anonymous stub gateway
+        working-directory: products/linux-buddy/vps-gateway
+        run: |
+          VB_GATEWAY_PORT=18099 python3 voice_gateway.py > /tmp/gw-anon.log 2>&1 &
+          GW=$!
+          sleep 1
+          python3 deploy/selfcheck.py --base http://127.0.0.1:18099 --env /dev/null
+          kill $GW
+      - name: selfcheck against a token-protected stub gateway
+        working-directory: products/linux-buddy/vps-gateway
+        run: |
+          printf 'VB_DEVICE_TOKEN=ci-token\nVB_ASR_MODE=stub\n' > /tmp/gw-token.env
+          VB_GATEWAY_PORT=18098 VB_DEVICE_TOKEN=ci-token VB_REQUIRE_DEVICE_TOKEN=1 python3 voice_gateway.py > /tmp/gw-token.log 2>&1 &
+          GW=$!
+          sleep 1
+          python3 deploy/selfcheck.py --base http://127.0.0.1:18098 --env /tmp/gw-token.env
+          kill $GW

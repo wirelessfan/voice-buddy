@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# One-time installation of the gateway continuous deployment kit on the VPS.
+#
+#   bash products/linux-buddy/vps-gateway/deploy/bootstrap.sh
+#
+# Run as root from any checkout of the repository. Creates the sparse clone under
+# /opt/voice-buddy-deploy/repo (unless it already exists), installs
+# voice-buddy-deploy.timer and performs the first deploy. From then on the timer
+# keeps the gateway in step with GitHub main (see deploy.sh).
+set -euo pipefail
+
+HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+DEPLOY_ROOT=/opt/voice-buddy-deploy
+REPO_DIR=$DEPLOY_ROOT/repo
+REPO_URL=${REPO_URL:-https://github.com/wirelessfan/voice-buddy.git}
+DEPLOY_DIR=$REPO_DIR/products/linux-buddy/vps-gateway/deploy
+
+if [[ $(id -u) -ne 0 ]]; then
+    printf 'Run as root on the VPS.\n' >&2
+    exit 1
+fi
+if [ "$HERE" != "$DEPLOY_DIR" ]; then
+    if [ ! -d "$REPO_DIR/.git" ]; then
+        install -d -m 755 "$DEPLOY_ROOT"
+        git clone -q --filter=blob:none --sparse --depth 1 "$REPO_URL" "$REPO_DIR"
+    fi
+    git -C "$REPO_DIR" sparse-checkout set products/linux-buddy/vps-gateway
+    git -C "$REPO_DIR" checkout -q main
+fi
+install -d -m 755 /var/lib/voice-buddy-deploy
+install -m 644 "$DEPLOY_DIR/voice-buddy-deploy.service" "$DEPLOY_DIR/voice-buddy-deploy.timer" \
+    /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now voice-buddy-deploy.timer
+exec bash "$DEPLOY_DIR/deploy.sh"
