@@ -405,5 +405,18 @@ check "resumed download: partial file cleaned up" "0" "$([ -e "$QEMU_KIT.downloa
 check "resumed download: no restart" "8" "$(restarts)"
 check "QEMU checks passed in total" "$((checks + 2))" "$(count 'firmware regression passed')"
 
+# ---------------------------------------------------------------- 10. a kit installed by hand for a pending commit
+bump_firmware 5
+I=$(commit "sim: firmware with a kit installed by hand")
+make_kit "$I" fw5 pass
+bash "$DEPLOY/qemu-kit.sh" "$SIM/releases/qemu-$I.tar.gz" >/dev/null
+echo "$I" > "$STATE_DIR/kit_pending_sha"
+check "hand-installed kit: pending for the installed release" "${I:0:7}" "$(kit_fw)"
+run
+check "hand-installed kit: commit recorded" "$I" "$(state deployed_sha)"
+check "hand-installed kit: not downloaded again" "1" "$(count 'is already installed')"
+check "hand-installed kit: pending cleared" "-" "$(state kit_pending_sha)"
+check "hand-installed kit: QEMU check ran" "$((checks + 3))" "$(count 'firmware regression passed')"
+
 echo "deploy_sim: $([ "$failures" -eq 0 ] && echo passed || echo "$failures FAILED")"
 [ "$failures" -eq 0 ]

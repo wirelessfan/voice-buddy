@@ -264,13 +264,22 @@ fi
 #    side of the contract
 if [ "$firmware_work" = 1 ]; then
     echo "$kit_sha" > "$STATE_DIR/kit_pending_sha"
-    if ! bash "$GATEWAY_DIR/deploy/qemu-kit.sh" --release "qemu-$kit_sha" > "$STATE_DIR/qemu-kit.log" 2>&1; then
+    # a kit installed by hand (qemu-kit.sh --release) or in an earlier run that
+    # stopped after installing must not be downloaded again
+    installed_kit=$(sed -n 's/^VB_FW_COMMIT=//p' "$QEMU_KIT/kit.env" 2>/dev/null | tail -n 1)
+    if [ -n "$installed_kit" ] && [ "${kit_sha#"$installed_kit"}" != "$kit_sha" ]; then
+        # installed by hand or in a run that stopped after installing: if the kit
+        # that was replaced is still kept, a failing check puts it back
+        if [ -d "$QEMU_KIT.prev" ]; then kit_replaced=1; fi
+        log "QEMU kit for $(short "$kit_sha") is already installed"
+    elif ! bash "$GATEWAY_DIR/deploy/qemu-kit.sh" --release "qemu-$kit_sha" > "$STATE_DIR/qemu-kit.log" 2>&1; then
         log "QEMU kit for $(short "$kit_sha") not installed: $(tail -n 1 "$STATE_DIR/qemu-kit.log"); retrying on the next tick"
         finish
         exit 0
+    else
+        kit_replaced=1
+        log "QEMU kit installed: $(tr '\n' ' ' < "$QEMU_KIT/kit.env")"
     fi
-    kit_replaced=1
-    log "QEMU kit installed: $(tr '\n' ' ' < "$QEMU_KIT/kit.env")"
 fi
 if [ "$gateway_work" = 1 ] || [ "$firmware_work" = 1 ]; then
     if ! bash "$GATEWAY_DIR/deploy/qemu_check.sh" > "$STATE_DIR/qemu-check.log" 2>&1; then
