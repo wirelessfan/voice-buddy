@@ -7,6 +7,9 @@
 # /opt/voice-buddy-deploy/repo (unless it already exists), installs
 # voice-buddy-deploy.timer and performs the first deploy. From then on the timer
 # keeps the gateway in step with GitHub main (see deploy.sh).
+#
+# The QEMU kit of the firmware regression is not part of the repository; install it
+# with deploy/qemu-kit.sh <archive> once CI has published one (or after packing it).
 set -euo pipefail
 
 HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -27,7 +30,7 @@ if [ "$HERE" != "$DEPLOY_DIR" ]; then
         # the VPS to GitHub is unreliable); only blobs above 1 MB are left out.
         git clone -q --filter=blob:limit=1m --sparse --depth 1 "$REPO_URL" "$REPO_DIR"
     fi
-    git -C "$REPO_DIR" sparse-checkout set products/linux-buddy/vps-gateway
+    git -C "$REPO_DIR" sparse-checkout set products/linux-buddy/vps-gateway products/xr-buddy/qemu
     git -C "$REPO_DIR" checkout -q main
 fi
 install -d -m 755 /var/lib/voice-buddy-deploy "$DEPLOY_ROOT/bin"

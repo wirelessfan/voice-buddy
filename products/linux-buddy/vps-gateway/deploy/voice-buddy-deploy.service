@@ -1,5 +1,5 @@
 [Unit]
-Description=voice-buddy gateway continuous deployment (fetch main, CI gate, test, install, self-check)
+Description=voice-buddy continuous deployment (fetch main, CI gate, test, install, self-check, QEMU firmware check)
 Documentation=file:///opt/voice-buddy-deploy/repo/products/linux-buddy/vps-gateway/README.md
 After=network-online.target
 Wants=network-online.target
@@ -11,4 +11,4 @@ User=root
 PrivateTmp=yes
 NoNewPrivileges=yes
 ProtectHome=yes
-TimeoutStartSec=600
+TimeoutStartSec=900

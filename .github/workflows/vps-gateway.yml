@@ -28,8 +28,10 @@ jobs:
         run: python -m unittest discover -s products/linux-buddy/vps-gateway/tests -v
 
   deploy-kit:
-    # The VPS deploy kit must stay usable: scripts parse, and selfcheck.py passes
-    # against a stub gateway both anonymous and token-protected.
+    # The VPS deploy kit must stay usable: scripts parse, selfcheck.py passes
+    # against a stub gateway both anonymous and token-protected, and deploy.sh's
+    # state machine (CI gate, gateway vs firmware changes, QEMU kit, rollback,
+    # the timer's copy of the script) is driven end to end by deploy_sim.sh.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -38,7 +40,7 @@ jobs:
           python-version: "3.12"
       - name: deploy scripts parse
         run: |
-          for f in products/linux-buddy/vps-gateway/deploy/*.sh products/linux-buddy/vps-gateway/deploy_vps.sh; do bash -n "$f"; done
+          for f in products/linux-buddy/vps-gateway/deploy/*.sh products/linux-buddy/vps-gateway/deploy_vps.sh products/xr-buddy/qemu/run-qtest.sh products/xr-buddy/qemu/tools/*.sh products/linux-buddy/vps-gateway/tests/*.sh; do bash -n "$f"; done
           python -m py_compile products/linux-buddy/vps-gateway/deploy/selfcheck.py
       - name: selfcheck against an anonymous stub gateway
         working-directory: products/linux-buddy/vps-gateway
@@ -57,3 +59,5 @@ jobs:
           sleep 1
           python3 deploy/selfcheck.py --base http://127.0.0.1:18098 --env /tmp/gw-token.env
           kill $GW
+      - name: deploy state machine (deploy_sim.sh: stand-in GitHub, systemctl and QEMU)
+        run: sudo bash products/linux-buddy/vps-gateway/tests/deploy_sim.sh

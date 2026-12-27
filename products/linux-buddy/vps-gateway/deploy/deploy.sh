@@ -3,24 +3,33 @@
 #
 # Started by voice-buddy-deploy.timer. Each run:
 #   1. fetch <ref> from GitHub and compare it with the last commit this script deployed;
-#   2. do nothing unless the head changed and the change touches this gateway directory;
+#   2. do nothing unless the head changed, and classify the change:
+#        gateway   runtime files of the gateway (code, unit, deploy kit)
+#        firmware  the xr-buddy QEMU regression (products/xr-buddy/qemu)
 #   3. wait until every CI check run of that commit succeeded (public GitHub API);
-#   4. run the gateway unit tests on the VPS;
-#   5. install, restart, wait for /healthz and run selfcheck.py through the public route;
-#   6. roll back to the previous installation when a step fails, and do not retry that commit.
+#   4. gateway: run the unit tests on the VPS, install, restart, wait for /healthz and
+#      run selfcheck.py through the public route;
+#   5. firmware: install the QEMU kit built for that commit (GitHub Release qemu-<sha>);
+#   6. boot the firmware under QEMU against this gateway after either change
+#      (qemu_check.sh), when a kit is installed: the device side of the contract;
+#   7. roll back what a failing step replaced, and do not retry that commit.
 #
-#   deploy.sh [--force] [--ref <branch>]      --force redeploys the current head
+#   deploy.sh [--force] [--ref <branch>]
+#       --force redeploys the head and reruns the QEMU check; the kit stays as installed.
 #
-# The timer runs the installed copy /opt/voice-buddy-deploy/bin/deploy.sh (bootstrap.sh
-# puts it there), which is refreshed from the checkout only after a successful deploy.
-# Environment overrides: REPO_SLUG, PUBLIC_BASE, STATE_DIR, INSTALL_ROOT, ENV_FILE.
+# The timer runs a copy of this script from /opt/voice-buddy-deploy/bin (bootstrap.sh
+# puts it there); after a successful deploy the copy is replaced by the version of
+# the commit just deployed.
+# Environment overrides: REPO_SLUG, GITHUB_API, PUBLIC_BASE, STATE_DIR, INSTALL_ROOT,
+# ENV_FILE, QEMU_KIT (and RELEASE_BASE for qemu-kit.sh).
 set -euo pipefail
 
 HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 GATEWAY_PATH=products/linux-buddy/vps-gateway
+QEMU_PATH=products/xr-buddy/qemu
 DEPLOY_ROOT=${DEPLOY_ROOT:-/opt/voice-buddy-deploy}
 BIN_DIR=$DEPLOY_ROOT/bin
-# The timer starts a copy of this script from BIN_DIR, outside the checkout: step 4
+# The timer starts a copy of this script from BIN_DIR, outside the checkout: step 5
 # rewrites the checkout and bash reads scripts lazily, so the running file must not be
 # one that changes under it. Started from the checkout (bootstrap, manual runs), the
 # locations are derived from this file instead.
@@ -43,11 +52,12 @@ while [ $# -gt 0 ]; do
 done
 
 REPO_SLUG=${REPO_SLUG:-wirelessfan/voice-buddy}
-API=https://api.github.com/repos/$REPO_SLUG
+API=${GITHUB_API:-https://api.github.com}/repos/$REPO_SLUG
 STATE_DIR=${STATE_DIR:-/var/lib/voice-buddy-deploy}
 INSTALL_ROOT=${INSTALL_ROOT:-/opt/voice-buddy-gateway}
 ENV_FILE=${ENV_FILE:-/etc/voice-buddy/gateway.env}
 PUBLIC_BASE=${PUBLIC_BASE:-http://127.0.0.1/voice-buddy}
+QEMU_KIT=${QEMU_KIT:-/opt/voice-buddy-qemu}
 SERVICE=voice-buddy-gateway.service
 # deploy_vps.sh and the rollback replace this directory wholesale: refuse anything unexpected.
 case "$INSTALL_ROOT" in
@@ -58,24 +68,32 @@ esac
 log() { printf '[voice-buddy-deploy] %s\n' "$*"; }
 short() { printf '%s' "${1:0:7}"; }
 
-# compare old new: exit 0 when GitHub lists a runtime file of the gateway (code, unit,
-# deploy kit). Documentation, tests and probes under the same directory do not restart it.
-gateway_changed() {
+# old new -> the change classes, space separated: "gateway" when GitHub lists a runtime
+# file of the gateway (code, unit, deploy kit), "firmware" for the QEMU regression.
+# Documentation, tests and probes do not count.
+changed_sets() {
     local body
     body=$(curl -fsS -m 30 "$API/compare/$1...$2" 2>/dev/null) || return 1
     printf '%s' "$body" | python3 -c '
 import json, sys
 runtime = ("voice_gateway.py", "deploy_vps.sh", "voice-buddy-gateway.service", "deploy/")
-prefix = "'"$GATEWAY_PATH"'/"
+gateway = "'"$GATEWAY_PATH"'/"
+firmware = "'"$QEMU_PATH"'/"
 try:
     files = [f["filename"] for f in json.load(sys.stdin).get("files", [])]
 except ValueError:
     sys.exit(1)
-sys.exit(0 if any(name.startswith(prefix + r) for name in files for r in runtime) else 1)
+sets = []
+if any(name.startswith(gateway + r) for name in files for r in runtime):
+    sets.append("gateway")
+if any(name.startswith(firmware) for name in files):
+    sets.append("firmware")
+print(" ".join(sets))
 '
 }
 
-# commit -> success | pending | failed <details> | unknown (API unreachable or rate limited)
+# commit -> success | pending | failed <details> | none (no check run covers it) |
+#          unknown (API unreachable or rate limited)
 ci_verdict() {
     local body
     body=$(curl -fsS -m 30 "$API/commits/$1/check-runs?per_page=100" 2>/dev/null) || { echo unknown; return; }
@@ -87,7 +105,9 @@ try:
 except ValueError:
     print("unknown")
     sys.exit(0)
-if not runs or any(r["status"] != "completed" for r in runs):
+if not runs:
+    print("none")
+elif any(r["status"] != "completed" for r in runs):
     print("pending")
 elif all(r.get("conclusion") in good for r in runs):
     print("success")
@@ -110,14 +130,40 @@ install -d -m 755 "$STATE_DIR"
 exec 9>"$STATE_DIR/lock"
 flock -n 9 || { log "another deploy is running"; exit 0; }
 target=unknown
+gateway_replaced=0
+kit_replaced=0
 rollback() {
     log "rolling back to the previous installation"
-    if [ -d "$INSTALL_ROOT.prev" ]; then
+    if [ "$gateway_replaced" = 1 ]; then
         rm -rf "$INSTALL_ROOT"
         mv "$INSTALL_ROOT.prev" "$INSTALL_ROOT"
+        systemctl restart "$SERVICE" || true
     fi
-    systemctl restart "$SERVICE" || true
+    if [ "$kit_replaced" = 1 ] && [ -d "$QEMU_KIT.prev" ]; then
+        rm -rf "$QEMU_KIT"
+        mv "$QEMU_KIT.prev" "$QEMU_KIT"
+        log "QEMU kit restored"
+    fi
     echo "$target" > "$STATE_DIR/failed_sha"
+}
+
+# Record success first: a problem in the cleanup must never look like "not deployed",
+# or the timer would reinstall (and restart) on every tick.
+finish() {
+    echo "$target" > "$STATE_DIR/deployed_sha"
+    rm -f "$STATE_DIR/failed_sha"
+    rm -rf "$INSTALL_ROOT.prev" "$QEMU_KIT.prev"
+    log "deployed $(short "$target")"
+    # Bring the copy the timer runs to the commit just deployed, but only after a
+    # successful deploy, so a failing deploy kit can never replace it. The new file
+    # is renamed into place: the script running now is never the one changed under it.
+    if [ -d "$BIN_DIR" ]; then
+        if [ "$HERE" = "$BIN_DIR" ]; then kit_src=$GATEWAY_DIR/deploy/deploy.sh; else kit_src=$HERE/deploy.sh; fi
+        if ! cmp -s "$kit_src" "$BIN_DIR/deploy.sh"; then
+            install -m 755 "$kit_src" "$BIN_DIR/deploy.sh.new" && mv -f "$BIN_DIR/deploy.sh.new" "$BIN_DIR/deploy.sh"
+            log "deploy kit copy updated to $(short "$target")"
+        fi
+    fi
 }
 
 # 1. head of <ref> on GitHub versus what this host runs. Failing to reach GitHub
@@ -129,23 +175,34 @@ fi
 target=$(git -C "$REPO_DIR" rev-parse FETCH_HEAD)
 deployed=$(cat "$STATE_DIR/deployed_sha" 2>/dev/null || true)
 failed=$(cat "$STATE_DIR/failed_sha" 2>/dev/null || true)
+kit_pending=$(cat "$STATE_DIR/kit_pending_sha" 2>/dev/null || true)
 if [ "$FORCE" -eq 0 ]; then
-    [ "$target" = "$deployed" ] && exit 0
     [ "$target" = "$failed" ] && exit 0
+    [ "$target" = "$deployed" ] && [ "$target" != "$kit_pending" ] && exit 0
 fi
 log "$(short "$target") on $REF (deployed: $(short "${deployed:-none}"))"
 
-# 2. only changes under the gateway directory cause a restart
-if [ "$FORCE" -eq 0 ] && [ -n "$deployed" ] && ! gateway_changed "$deployed" "$target"; then
-    log "no gateway files changed; nothing to restart"
-    echo "$target" > "$STATE_DIR/deployed_sha"
+# 2. what the change touches
+gateway_work=0
+firmware_work=0
+if [ "$FORCE" -eq 1 ] || [ -z "$deployed" ]; then
+    gateway_work=1
+elif ! sets=$(changed_sets "$deployed" "$target"); then
+    log "could not compare $(short "$deployed")..$(short "$target") on GitHub (network); retrying on the next tick"
     exit 0
+else
+    case " $sets " in *" gateway "*) gateway_work=1 ;; esac
+    case " $sets " in *" firmware "*) firmware_work=1 ;; esac
 fi
+# a kit that could not be fetched is tried again for the same commit
+[ "$kit_pending" = "$target" ] && firmware_work=1
+log "change: gateway=$gateway_work firmware=$firmware_work"
 
-# 3. CI gate: deploy only commits whose check runs all passed
+# 3. CI gate: deploy only commits whose check runs all passed. A commit that no
+#    workflow covers has no check run and is not gated.
 verdict=$(ci_verdict "$target")
 case "$verdict" in
-    success) ;;
+    success|none) ;;
     pending)
         [ "$(cat "$STATE_DIR/pending_sha" 2>/dev/null || true)" = "$target" ] || \
             log "CI still running for $(short "$target"); will retry"
@@ -157,47 +214,62 @@ case "$verdict" in
 esac
 rm -f "$STATE_DIR/pending_sha"
 
-# 4. the tests run here, on the VPS, with the code about to be installed
-if ! timeout 120 git -C "$REPO_DIR" checkout -q --detach "$target"; then
+# 4. the checkout everything below runs from: the gateway and the QEMU regression
+if ! timeout 60 git -C "$REPO_DIR" sparse-checkout set "$GATEWAY_PATH" "$QEMU_PATH" ||
+   ! timeout 120 git -C "$REPO_DIR" checkout -q --detach "$target"; then
     log "could not check out $(short "$target") (network); retrying on the next tick"
     exit 0
 fi
-if ! (cd "$GATEWAY_DIR" && python3 -m unittest discover -s tests) > "$STATE_DIR/unittest.log" 2>&1; then
-    log "unit tests failed: $(grep -E '^(FAILED|OK)' "$STATE_DIR/unittest.log" | tail -n 1)"
-    echo "$target" > "$STATE_DIR/failed_sha"
-    exit 1
+
+# 5. gateway: the tests run here, on the VPS, with the code about to be installed,
+#    then the service is switched and proven through the public route
+if [ "$gateway_work" = 1 ]; then
+    if ! (cd "$GATEWAY_DIR" && python3 -m unittest discover -s tests) > "$STATE_DIR/unittest.log" 2>&1; then
+        log "unit tests failed: $(grep -E '^(FAILED|OK)' "$STATE_DIR/unittest.log" | tail -n 1)"
+        echo "$target" > "$STATE_DIR/failed_sha"
+        exit 1
+    fi
+    if [ -d "$INSTALL_ROOT" ]; then
+        rm -rf "$INSTALL_ROOT.prev"
+        cp -a "$INSTALL_ROOT" "$INSTALL_ROOT.prev"
+        gateway_replaced=1
+    fi
+    if ! bash "$GATEWAY_DIR/deploy_vps.sh" > "$STATE_DIR/install.log" 2>&1; then
+        log "install failed: $(tail -n 3 "$STATE_DIR/install.log" | tr '\n' ' ')"
+        rollback
+        exit 1
+    fi
+    if ! wait_healthy; then
+        log "gateway did not answer /healthz; see journalctl -u $SERVICE"
+        rollback
+        exit 1
+    fi
+    if ! python3 "$GATEWAY_DIR/deploy/selfcheck.py" --base "$PUBLIC_BASE" --env "$ENV_FILE"; then
+        rollback
+        exit 1
+    fi
 fi
 
-# 5. switch the service, then prove it through the public route
-if [ -d "$INSTALL_ROOT" ]; then
-    rm -rf "$INSTALL_ROOT.prev"
-    cp -a "$INSTALL_ROOT" "$INSTALL_ROOT.prev"
+# 6. firmware: the QEMU kit of this commit, then the device side of the contract
+if [ "$firmware_work" = 1 ]; then
+    echo "$target" > "$STATE_DIR/kit_pending_sha"
+    if ! bash "$GATEWAY_DIR/deploy/qemu-kit.sh" --release "qemu-$target" > "$STATE_DIR/qemu-kit.log" 2>&1; then
+        log "QEMU kit for $(short "$target") not installed: $(tail -n 1 "$STATE_DIR/qemu-kit.log"); retrying on the next tick"
+        finish
+        exit 0
+    fi
+    kit_replaced=1
+    log "QEMU kit installed: $(tr '\n' ' ' < "$QEMU_KIT/kit.env")"
 fi
-if ! bash "$GATEWAY_DIR/deploy_vps.sh" > "$STATE_DIR/install.log" 2>&1; then
-    log "install failed: $(tail -n 3 "$STATE_DIR/install.log" | tr '\n' ' ')"
-    rollback
-    exit 1
-fi
-if ! wait_healthy; then
-    log "gateway did not answer /healthz; see journalctl -u $SERVICE"
-    rollback
-    exit 1
-fi
-if ! python3 "$GATEWAY_DIR/deploy/selfcheck.py" --base "$PUBLIC_BASE" --env "$ENV_FILE"; then
-    rollback
-    exit 1
+if [ "$gateway_work" = 1 ] || [ "$firmware_work" = 1 ]; then
+    if ! bash "$GATEWAY_DIR/deploy/qemu_check.sh" > "$STATE_DIR/qemu-check.log" 2>&1; then
+        log "firmware regression failed: $(tail -n 1 "$STATE_DIR/qemu-check.log")"
+        rollback
+        exit 1
+    fi
+    log "$(tail -n 1 "$STATE_DIR/qemu-check.log")"
 fi
 
-# 6. done. Record success first: a problem in the cleanup must never look like
-#    "not deployed", or the timer would reinstall (and restart) on every tick.
-echo "$target" > "$STATE_DIR/deployed_sha"
-rm -f "$STATE_DIR/failed_sha"
-rm -rf "$INSTALL_ROOT.prev"
-log "deployed $(short "$target")"
-
-# Refresh the installed copy of this script only after a successful deploy, so a
-# broken deploy kit can never replace the copy the timer runs.
-if [ "$HERE" != "$BIN_DIR" ] && [ -d "$BIN_DIR" ] && ! cmp -s "$HERE/deploy.sh" "$BIN_DIR/deploy.sh"; then
-    install -m 755 "$HERE/deploy.sh" "$BIN_DIR/deploy.sh"
-    log "deploy kit updated to $(short "$target")"
-fi
+# 7. done
+rm -f "$STATE_DIR/kit_pending_sha"
+finish
