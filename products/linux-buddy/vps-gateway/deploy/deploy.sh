@@ -144,6 +144,7 @@ rollback() {
         mv "$QEMU_KIT.prev" "$QEMU_KIT"
         log "QEMU kit restored"
     fi
+    rm -f "$STATE_DIR/kit_pending_sha"
     echo "$target" > "$STATE_DIR/failed_sha"
 }
 
@@ -178,7 +179,7 @@ failed=$(cat "$STATE_DIR/failed_sha" 2>/dev/null || true)
 kit_pending=$(cat "$STATE_DIR/kit_pending_sha" 2>/dev/null || true)
 if [ "$FORCE" -eq 0 ]; then
     [ "$target" = "$failed" ] && exit 0
-    [ "$target" = "$deployed" ] && [ "$target" != "$kit_pending" ] && exit 0
+    [ "$target" = "$deployed" ] && [ -z "$kit_pending" ] && exit 0
 fi
 log "$(short "$target") on $REF (deployed: $(short "${deployed:-none}"))"
 
@@ -191,12 +192,21 @@ elif ! sets=$(changed_sets "$deployed" "$target"); then
     log "could not compare $(short "$deployed")..$(short "$target") on GitHub (network); retrying on the next tick"
     exit 0
 else
-    case " $sets " in *" gateway "*) gateway_work=1 ;; esac
     case " $sets " in *" firmware "*) firmware_work=1 ;; esac
+    case " $sets " in *" gateway "*) gateway_work=1 ;; esac
 fi
-# a kit that could not be fetched is tried again for the same commit
-[ "$kit_pending" = "$target" ] && firmware_work=1
-log "change: gateway=$gateway_work firmware=$firmware_work"
+# Which kit to install: the release of this commit when it changes the firmware. A
+# kit that could not be downloaded yet stays pending, also when main moved on with
+# gateway-only changes (its release is the one for the pending commit), and a kit
+# pending for the deployed commit is fetched again on the next tick.
+kit_sha=
+if [ "$firmware_work" = 1 ]; then
+    kit_sha=$target
+elif [ -n "$kit_pending" ]; then
+    firmware_work=1
+    kit_sha=$kit_pending
+fi
+log "change: gateway=$gateway_work firmware=$firmware_work${kit_sha:+ kit=$(short "$kit_sha")}"
 
 # 3. CI gate: deploy only commits whose check runs all passed. A commit that no
 #    workflow covers has no check run and is not gated.
@@ -250,11 +260,12 @@ if [ "$gateway_work" = 1 ]; then
     fi
 fi
 
-# 6. firmware: the QEMU kit of this commit, then the device side of the contract
+# 6. firmware: the QEMU kit of the commit that has the release, then the device
+#    side of the contract
 if [ "$firmware_work" = 1 ]; then
-    echo "$target" > "$STATE_DIR/kit_pending_sha"
-    if ! bash "$GATEWAY_DIR/deploy/qemu-kit.sh" --release "qemu-$target" > "$STATE_DIR/qemu-kit.log" 2>&1; then
-        log "QEMU kit for $(short "$target") not installed: $(tail -n 1 "$STATE_DIR/qemu-kit.log"); retrying on the next tick"
+    echo "$kit_sha" > "$STATE_DIR/kit_pending_sha"
+    if ! bash "$GATEWAY_DIR/deploy/qemu-kit.sh" --release "qemu-$kit_sha" > "$STATE_DIR/qemu-kit.log" 2>&1; then
+        log "QEMU kit for $(short "$kit_sha") not installed: $(tail -n 1 "$STATE_DIR/qemu-kit.log"); retrying on the next tick"
         finish
         exit 0
     fi

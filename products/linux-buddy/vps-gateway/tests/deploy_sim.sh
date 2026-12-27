@@ -137,6 +137,44 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _release(self):
+        m = re.match(r"/download/([^/]+)/(.+)$", self.path)
+        if not m:
+            return None, None
+        path = os.path.join(sim, "releases", m[1] + ".tar.gz")
+        return (path, os.path.getsize(path)) if os.path.isfile(path) else (None, None)
+
+    def _serve_release(self, head_only):
+        path, size = self._release()
+        if path is None:
+            return self.send(404)
+        start, end, code = 0, size - 1, 200
+        m = re.match(r"bytes=(\d+)-(\d*)$", self.headers.get("Range") or "")
+        if m:
+            start = int(m.group(1))
+            end = min(int(m.group(2)), size - 1) if m.group(2) else size - 1
+            code = 206
+        data = open(path, "rb").read()[start:end + 1]
+        # with a throttle file the response is cut off after that many bytes: the
+        # client keeps the partial archive and resumes it with a Range request
+        throttle = os.path.join(sim, "throttle")
+        if os.path.isfile(throttle):
+            data = data[:int(open(throttle).read().strip())]
+        self.send_response(code)
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Type", "application/octet-stream")
+        if code == 206:
+            self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, size))
+        self.send_header("Content-Length", str(end - start + 1))
+        self.end_headers()
+        if not head_only:
+            self.wfile.write(data)
+            if len(data) < end - start + 1:
+                self.close_connection = True
+
+    def do_HEAD(self):
+        self._serve_release(head_only=True)
+
     def do_GET(self):
         m = re.match(r"/repos/[^/]+/[^/]+/compare/([0-9a-f]+)\.\.\.([0-9a-f]+)$", self.path)
         if m:
@@ -149,12 +187,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if m:
             verdict = open(os.path.join(sim, "verdict")).read().strip()
             return self.send(200, json.dumps({"check_runs": RUNS[verdict]}).encode())
-        m = re.match(r"/download/([^/]+)/(.+)$", self.path)
-        if m:
-            path = os.path.join(sim, "releases", m[1] + ".tar.gz")
-            if not os.path.isfile(path):
-                return self.send(404)
-            return self.send(200, open(path, "rb").read(), "application/octet-stream")
+        if self.path.startswith("/download/"):
+            return self._serve_release(head_only=False)
         self.send(404)
 
 http.server.HTTPServer(("127.0.0.1", int(sys.argv[2])), Handler).serve_forever()
@@ -299,10 +333,21 @@ check "deploy.sh is a runtime file: restart" "4" "$(restarts)"
 check "missing release: kit pending" "$E" "$(state kit_pending_sha)"
 check "missing release: kit unchanged" "$kit_before" "$(kit_fw)"
 check "timer copy follows main" "1" "$(grep -c 'sim deploy kit change' "$DEPLOY_ROOT/bin/deploy.sh")"
+
+# ---------------------------------------------------------------- 6b. main moves on (gateway only) while the kit is pending
+bump_gateway 3
+G=$(commit "sim: gateway while kit pending")
+verdict success
+run
+check "gateway moved on: deployed" "$G" "$(state deployed_sha)"
+check "gateway moved on: restarted once" "5" "$(restarts)"
+check "pending kit kept for its own commit" "$E" "$(state kit_pending_sha)"
+check "pending kit not installed from the wrong release" "$kit_before" "$(kit_fw)"
 make_kit "$E" fw2 pass
 run
-check "pending kit fetched on a later tick" "$E" "$(state deployed_sha)"
-check "kit retry: no restart" "4" "$(restarts)"
+check "pending kit fetched on a later tick" "$G" "$(state deployed_sha)"
+check "pending kit installed from its release" "${E:0:7}" "$(kit_fw)"
+check "kit retry: no restart" "5" "$(restarts)"
 check "kit no longer pending" "-" "$(state kit_pending_sha)"
 check "QEMU check ran again" "3" "$(count 'firmware regression passed')"
 
@@ -319,8 +364,8 @@ else
     run
     check "failing firmware: commit marked failed" "$F" "$(state failed_sha)"
     check "failing firmware: kit restored" "${E:0:7}" "$(kit_fw)"
-    check "failing firmware: gateway untouched" "4" "$(restarts)"
-    check "failing firmware: last good commit stays deployed" "$E" "$(state deployed_sha)"
+    check "failing firmware: gateway untouched" "5" "$(restarts)"
+    check "failing firmware: last good commit stays deployed" "$G" "$(state deployed_sha)"
     run
     check "failed commit is not retried" "1" "$(count 'firmware regression failed')"
     make_kit "$F" fw3 pass
@@ -331,14 +376,34 @@ fi
 printf 'VB_DEVICE_TOKEN=sim-token\nVB_REQUIRE_DEVICE_TOKEN=1\n' >> "$ENV_FILE"
 run --force
 check "rejected gateway: commit marked failed" "$F" "$(state failed_sha)"
-check "rejected gateway: installed, then rolled back" "6" "$(restarts)"
+check "rejected gateway: installed, then rolled back" "7" "$(restarts)"
 check "QEMU checks reported the failures so far" "$((5 - checks))" "$(count 'firmware regression failed')"
 sed -i '/^VB_DEVICE_TOKEN=/d; /^VB_REQUIRE_DEVICE_TOKEN=/d' "$ENV_FILE"
 run --force
 check "token requirement gone: deployed" "$F" "$(state deployed_sha)"
 check "token requirement gone: not failed" "-" "$(state failed_sha)"
-check "token requirement gone: restarted" "7" "$(restarts)"
+check "token requirement gone: restarted" "8" "$(restarts)"
 check "QEMU checks passed in total" "$((checks + 1))" "$(count 'firmware regression passed')"
+
+# ---------------------------------------------------------------- 9. a kit that takes two ticks to download
+bump_firmware 4
+H=$(commit "sim: firmware with a slow release")
+make_kit "$H" fw4 pass
+kit_before=$(kit_fw)
+echo "$(( $(stat -c %s "$SIM/releases/qemu-$H.tar.gz") / 2 ))" > "$SIM/throttle"
+run
+check "partial download: commit recorded" "$H" "$(state deployed_sha)"
+check "partial download: kit pending" "$H" "$(state kit_pending_sha)"
+check "partial download: kit unchanged" "$kit_before" "$(kit_fw)"
+check "partial download: no restart" "8" "$(restarts)"
+check "partial download: the archive stays on disk" "1" "$([ -s "$QEMU_KIT.download/voice-buddy-qemu-kit.tar.gz.part" ] && echo 1 || echo 0)"
+rm -f "$SIM/throttle"
+run
+check "resumed download: kit installed" "${H:0:7}" "$(kit_fw)"
+check "resumed download: kit no longer pending" "-" "$(state kit_pending_sha)"
+check "resumed download: partial file cleaned up" "0" "$([ -e "$QEMU_KIT.download/voice-buddy-qemu-kit.tar.gz.part" ] && echo 1 || echo 0)"
+check "resumed download: no restart" "8" "$(restarts)"
+check "QEMU checks passed in total" "$((checks + 2))" "$(count 'firmware regression passed')"
 
 echo "deploy_sim: $([ "$failures" -eq 0 ] && echo passed || echo "$failures FAILED")"
 [ "$failures" -eq 0 ]

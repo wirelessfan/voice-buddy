@@ -131,7 +131,10 @@ the VPS in step with `main` without any GitHub credential:
    cannot talk to is rolled back;
 7. roll back to the previous installation or kit on any failure, and do not retry
    that commit. A kit that cannot be downloaded yet stays pending and is retried on
-   a later tick without restarting the gateway.
+   a later tick without restarting the gateway; the download is resumable
+   (`/opt/voice-buddy-qemu.download/*.part`, a slow link assembles a kit over
+   several ticks), and the pending kit stays pending when `main` moves on with
+   gateway-only changes until its own release is installed.
 
 One-time setup, as root on the VPS, from any checkout of the repository:
 
