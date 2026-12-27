@@ -93,6 +93,9 @@
 | **泰芯 TXW81X**（TXW812/813/816/817/818） | 2.4G Wi-Fi + BLE 双模，内置 MJPEG 编解码与轻量端侧推理 | Audio + Video 同步处理，蓝牙配网 | CEO 公开口径 **<$1（约 ¥7 内）**，入门整机目标 10 元内 | 官方 `TXW81x_FPV-v2.5.4.7`（2026-09）新增 AI 大模型支持，原生对接豆包/DeepSeek/通义/百度/扣子等八大平台；端侧 AEC 能力需实测确认 |
 | **联盛德 W801 / W801S** | XT804 240 MHz，DSP+FPU，2 MB Flash + 288 KB RAM，PSRAM 扩展最大 64 MB，QFN56 | Wi-Fi 4 + BT/BLE 4.2，1× Duplex I2S、44 GPIO、15 Touch、LCD 控制器 | ¥6.65–8.56（渠道 100+ / 1+） | `WM IoT SDK` / CDK；官方 `W80X_SDK_VOICE` 为"按键录音+图灵云"形态，**无公开端侧 AEC/唤醒套件**；社区活跃度下降 |
 | **泰芯 TXW82X**（TXW826/827/828） | 双核 E804 240 MHz，内置 PSRAM | **2.4G Wi-Fi + BLE + 星闪**，模拟 Audio ADC/DAC、I2S、PDM；MIPI CSI + ISP + H.264 + MIPI DSI | 未公开批量价 | `TXW82x_FPV-v2.7` 含 AI 语音/视觉示例与 `TXSDK LLM 开发指南`；面向带屏/带摄像头设备，比 TXW81X 更重 |
+| **博通集成 BK7252N** | 32-bit MCU 160 MHz，544 KB SRAM + 4 MB SiP Flash（**无 PSRAM**），QFN40/48 | Wi-Fi 4 + BLE 5.2，16-bit Audio ADC + Mono DAC + 4 段 EQ，**内置 200 mA 锂电充电器** + 双 Balun；Deep Sleep 16 µA，Active RX 42 mA | 批量芯片需代理核价（无 PSRAM 抗涨价；开发板约 ¥150） | 奥嘟比+火山豆包入门 AI 玩具已商用；适合按键/轻量 VAD 半双工上云（契合 `vb_pipe+vb_vad+vb_adpcm`），与 BK7258 的 Armino SMP 3.1.x 有 SDK 代差 |
+| **博流智能 BL616 / BL618**（安信可 `Ai-M61-32S` 模组） | 32-bit RISC-V 320 MHz，可选 SiP 2–8 MB Flash / PSRAM | Wi-Fi 6 + BLE 5.3 + 802.15.4，内置 **Audio Codec** | 过认证模组 `Ai-M61-32S` 零售约 ¥14.8、开发板约 ¥37 | `bouffalo_sdk` 全开源，原生 FreeRTOS + lwIP + mbedTLS + CMake，小批量免调 RF；短板是无开箱商业级 AEC/KWS，适合半双工语音 + 桌面时钟礼品 |
+| **杰理 AC791N**（AC7911 / AC7913 / AC7916） | 双核 320 MHz 浮点 DSP | Wi-Fi 4 + 双模蓝牙 5.0，全集成 Audio ADC/DAC + RGB 推屏 + 摄像头 | 行业极致低成本（AC7911 社区口径低至 ¥1.6 档，具体 SiP 料号需代理核价） | Gitee 公开 `Jieli-Tech/fw-AC79_AIoT_SDK`，明确基于 FreeRTOS + lwIP + mbedTLS，比闭源 AB6003G 更易对接 `voice-buddy`；需适配私有工具链与 `board_79xx_cfg.h` |
 
 > 补充：RiseLink **BK7239N**（22 nm、QFN40 3×3 mm、Wi-Fi 6 + BLE，DTIM10 约 45 µA）是极致低功耗连接 MCU，适合做独立从机/传感器节点，不作为语音主控。
 
@@ -105,6 +108,7 @@
 | **ESP32-S31** | 2026-05 新品，双核 RISC-V 320 MHz、512 KB SRAM + 16/32 MB PSRAM、60 GPIO，官网样品 ¥30–34（研报称批量约 ¥10）；`ESP32-S31-Korvo-1` 双麦开发板 ¥399。生态尚新，列 P2 观察 |
 | **BK7259**（RiseLink） | 2026 发布，双 Cortex-M55 + Ethos-U65 NPU 0.3 TOPS、Wi-Fi 6 + BT 6.0 + 802.15.4（Matter/Thread）、Audio ADC/DAC、维持电流 <60 µA；仍基于 Armino SDK。面向下一代端侧 AI/带屏机器人，价格未公开，列 P2 观察 |
 | **ESP32-P4** | 400 MHz RISC-V、无 Wi-Fi/BT，需外挂连接芯片，不作为单芯片首选 |
+| **博通集成 BK7256** | 双核 RISC-V 320 MHz、512 KB SRAM + 4 MB Flash + **8 MB SiP PSRAM**、Wi-Fi 6 + BT 5.2、1×Audio ADC/DAC + 1×I2S、QFN68；Active RX 63 mA（远高于 BK7258 的 17.5 mA），带 8 MB PSRAM 成本不占优且非当前 AI 玩具主力分支，**不建议新立项** |
 
 ## 5. 移植计划（对齐 `products/AGENTS.md` 平台矩阵）
 
@@ -377,3 +381,14 @@ cd ../bk_solution_ai/projects/beken_genie && make bk7258 SDK_DIR=~/armino/bk_avd
 **当前环境阻塞项（尚未完成固件编译）**：本机 PATH 中有 `make` 与 Python 3，但无 `gcc` 与 `docker`；使用 Git Bash 自带 Cygwin `make` 试跑 `make bk7258` 时触发 `STATUS_ACCESS_VIOLATION`（`make.exe` 崩溃，非 SDK 问题）。要完成真实固件编译，需先安装 **Armino Bash** 或 **Docker Desktop + `bekencorp/armino-idk:1.5+`**，另备 BKFIL 烧录工具与 AIDK 开发板做实机验证。
 
 **结论**：BK7258 的源码级可行性与开放度已证实，`bk-buddy` 可作为全双工首发主选推进；下一阶段以「Armino Bash/Docker 编译 `beken_genie` + `volc_rtc_ab` → 实机测 AEC/打断/OTA A/B」为门禁，且需同步向博通索取 AEC/KWS 指标与 10k/100k 阶梯报价。
+
+### 8.9 博通上一代芯片补充调研：BK7252N 与 BK7256（2026-12-27）
+
+面向「玩具 / 生日·毕业·过年礼品级（重软件贴心与性价比、不卷极限指标）」定位，补充评估博通集成上一代音频 Wi-Fi 芯片 **BK7252N** 与 **BK7256**，结论如下：
+
+| 维度 | **BK7252N**（上一代极致性价比） | **BK7256**（上一代过渡款） | **BK7258QN6855**（现役主力） |
+|---|---|---|---|
+| 内核 / 存储 | 32-bit MCU 160 MHz；544 KB SRAM + 4 MB SiP Flash（**无 PSRAM**） | 双核 RISC-V 320 MHz；512 KB SRAM + 4 MB Flash + **8 MB SiP PSRAM** | ARMv8-M STAR-MC1 480 MHz；640 KB SRAM + 4 MB Flash + **4 MB SiP PSRAM** |
+| 无线 / 功耗 | Wi-Fi 4 + BLE 5.2；Active RX 42 mA，Deep Sleep 16 µA，Shutdown 1 µA | Wi-Fi 6 + BT 5.2；Active RX 63 mA，Deep Sleep 15 µA，Shutdown 2.0 µA | Wi-Fi 6 (TWT) + BLE 5.4；Active RX **17.5 mA**，Deep Sleep 16 µA，Shutdown 2.5 µA |
+| 音频与外围集成 | 16-bit Audio ADC + Mono DAC + 4 段 EQ + **内置 200 mA 锂电充电器** + 双 Balun | 1×Audio ADC + 1×DAC + 1×I2S | 1×Audio ADC + 1×Mono DAC + 1×DMIC（无 I2S，内置 Buck/LDO） |
+| 定位结论 | **万级低价走量入门备选**（按键/VAD 半双工，省外置 Codec 与充电 IC）；小批量不值得另养一套旧 SDK | **明确排除**：8 MB PSRAM 存储涨价期不便宜、RX 功耗高、官方 AI 方案已全面转向 BK7258 | **几十~几千台礼品/玩具首发最优解**：1k 约 ¥10，省心留足 RAM/算力做软件贴心体验、A/B OTA 与长续航 |
