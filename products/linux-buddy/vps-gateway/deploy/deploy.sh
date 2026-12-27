@@ -120,8 +120,12 @@ rollback() {
     echo "$target" > "$STATE_DIR/failed_sha"
 }
 
-# 1. head of <ref> on GitHub versus what this host runs
-git -C "$REPO_DIR" fetch -q --depth 1 origin "$REF"
+# 1. head of <ref> on GitHub versus what this host runs. Failing to reach GitHub
+#    (cross-border TLS resets happen) is not a deploy failure: the next tick retries.
+if ! timeout 60 git -C "$REPO_DIR" fetch -q --depth 1 origin "$REF"; then
+    log "could not fetch $REF from GitHub (network); retrying on the next tick"
+    exit 0
+fi
 target=$(git -C "$REPO_DIR" rev-parse FETCH_HEAD)
 deployed=$(cat "$STATE_DIR/deployed_sha" 2>/dev/null || true)
 failed=$(cat "$STATE_DIR/failed_sha" 2>/dev/null || true)
