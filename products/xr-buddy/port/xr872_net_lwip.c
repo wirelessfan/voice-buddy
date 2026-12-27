@@ -110,11 +110,21 @@ static int tcp_connect_port(void *ctx, const char *host, uint16_t port,
     *out = NULL;
     rc = resolve(ctx, host, ip, sizeof(ip), ms);
     if (rc != VB_OK) return rc;
+    OS_ThreadSuspendScheduler();
     for (i = 0; i < VB_XR872_TCP_SLOTS && c->conn[i].used; ++i) { }
+    if (i < VB_XR872_TCP_SLOTS) {
+        c->conn[i].used = true;
+        c->conn[i].fd = -1;
+    }
+    OS_ThreadResumeScheduler();
     if (i == VB_XR872_TCP_SLOTS) return VB_ERR_BUSY;
     fd = socket(AF_INET, SOCK_STREAM, 0);
-    if (fd < 0) return VB_ERR_IO;
-    if (fcntl(fd, F_SETFL, O_NONBLOCK) < 0) { close(fd); return VB_ERR_IO; }
+    if (fd < 0) { c->conn[i].used = false; return VB_ERR_IO; }
+    if (fcntl(fd, F_SETFL, O_NONBLOCK) < 0) {
+        close(fd);
+        c->conn[i].used = false;
+        return VB_ERR_IO;
+    }
     memset(&addr, 0, sizeof(addr));
     addr.sin_len = sizeof(addr);
     addr.sin_family = AF_INET;
@@ -122,17 +132,17 @@ static int tcp_connect_port(void *ctx, const char *host, uint16_t port,
     addr.sin_addr.s_addr = ipaddr_addr(ip);
     rc = connect(fd, (struct sockaddr *)&addr, sizeof(addr));
     if (rc != 0) {
-        if (!transient()) { close(fd); return VB_ERR_IO; }
+        if (!transient()) { close(fd); c->conn[i].used = false; return VB_ERR_IO; }
         rc = wait_fd(fd, true, remaining(start, ms));
-        if (rc != VB_OK) { close(fd); return rc; }
+        if (rc != VB_OK) { close(fd); c->conn[i].used = false; return rc; }
         if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &size) != 0 || err) {
             close(fd);
+            c->conn[i].used = false;
             return VB_ERR_IO;
         }
     }
     c->conn[i].fd = fd;
     c->conn[i].timeout_ms = ms;
-    c->conn[i].used = true;
     *out = &c->conn[i];
     return VB_OK;
 }

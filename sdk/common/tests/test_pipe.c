@@ -40,6 +40,25 @@ int main(void)
     CHECK(result.sample_count == 128000u);
     CHECK(result.payload_bytes == 64000u && result.duration_ms == 8000u);
 
+    /* 8 kHz full 8 s (800 frames = 64000 samples / 32000 ADPCM bytes) */
+    {
+        vb_vad_cfg_t cfg8k = {8000u, 500u, 2u, 2u, VB_VAD_MAX_FRAMES};
+        CHECK(vb_pipe_init(&pipe, &cfg8k, output, sizeof(output)) == VB_OK);
+        CHECK(vb_pipe_start(&pipe) == VB_OK);
+        for (i = 0u; i < VB_VAD_MAX_FRAMES; i++)
+            CHECK(vb_pipe_process(&pipe, voice, 80u) == VB_OK);
+        CHECK(vb_pipe_result(&pipe, &result) == VB_OK);
+        CHECK(result.sample_rate == 8000u);
+        CHECK(result.sample_count == 64000u);
+        CHECK(result.payload_bytes == 32000u && result.duration_ms == 8000u);
+
+        cfg8k.max_frames = VB_VAD_MAX_FRAMES + 1u;
+        CHECK(vb_pipe_init(&pipe, &cfg8k, output, sizeof(output)) == VB_ERR_INVALID_ARG);
+    }
+    cfg.max_frames = VB_VAD_MAX_FRAMES + 1u;
+    CHECK(vb_pipe_init(&pipe, &cfg, output, sizeof(output)) == VB_ERR_INVALID_ARG);
+    cfg.max_frames = VB_VAD_MAX_FRAMES;
+
     CHECK(vb_pipe_init(&pipe, &cfg, output, 1u) == VB_OK);
     CHECK(vb_pipe_start(&pipe) == VB_OK);
     CHECK(vb_pipe_process(&pipe, voice, 160u) == VB_OK);

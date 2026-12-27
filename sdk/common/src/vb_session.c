@@ -77,7 +77,8 @@ static void session_cloud_event(void *ctx, vb_event_t event, const void *data)
 
 int vb_session_init(vb_session_t *session, const vb_session_cfg_t *cfg)
 {
-    size_t n;
+    size_t dev_len;
+    size_t sess_len;
 
     if (session == NULL || cfg == NULL || cfg->cloud_ops == NULL ||
         cfg->cloud_ops->connect == NULL || cfg->cloud_ops->send == NULL ||
@@ -85,16 +86,16 @@ int vb_session_init(vb_session_t *session, const vb_session_cfg_t *cfg)
         cfg->device_id[0] == '\0' || cfg->session_id[0] == '\0') {
         return VB_ERR_INVALID_ARG;
     }
-    n = bounded_strlen(cfg->device_id, sizeof(session->device_id));
-    if (n == 0u || n >= sizeof(session->device_id)) return VB_ERR_INVALID_ARG;
-    n = bounded_strlen(cfg->session_id, sizeof(session->session_id));
-    if (n == 0u || n >= sizeof(session->session_id)) return VB_ERR_INVALID_ARG;
+    dev_len = bounded_strlen(cfg->device_id, sizeof(session->device_id));
+    if (dev_len == 0u || dev_len >= sizeof(session->device_id)) return VB_ERR_INVALID_ARG;
+    sess_len = bounded_strlen(cfg->session_id, sizeof(session->session_id));
+    if (sess_len == 0u || sess_len >= sizeof(session->session_id)) return VB_ERR_INVALID_ARG;
 
     memset(session, 0, sizeof(*session));
     session->cloud_ops = cfg->cloud_ops;
     session->cloud_ctx = cfg->cloud_ctx;
-    memcpy(session->device_id, cfg->device_id, n + 1u);
-    memcpy(session->session_id, cfg->session_id, n + 1u);
+    memcpy(session->device_id, cfg->device_id, dev_len + 1u);
+    memcpy(session->session_id, cfg->session_id, sess_len + 1u);
     session->cloud_cfg.device_id = session->device_id;
     session->cloud_cfg.gateway_url = cfg->gateway_url;
     session->cloud_cfg.ping_interval_ms = cfg->ping_interval_ms;

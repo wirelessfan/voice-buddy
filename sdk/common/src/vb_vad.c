@@ -11,7 +11,7 @@ int vb_vad_init(vb_vad_t *vad, const vb_vad_cfg_t *cfg)
         cfg->start_frames > 5u || cfg->end_silence_frames == 0u ||
         cfg->end_silence_frames > 30u || cfg->max_frames == 0u ||
         cfg->max_frames < cfg->start_frames ||
-        cfg->max_frames > cfg->sample_rate / 100u * 8u) return VB_ERR_INVALID_ARG;
+        cfg->max_frames > VB_VAD_MAX_FRAMES) return VB_ERR_INVALID_ARG;
     memset(vad, 0, sizeof(*vad));
     vad->cfg = *cfg;
     return VB_OK;

@@ -146,7 +146,20 @@ int main(void)
     int n;
 
 
+    /* device_id longer than session_id must not be truncated by session_id length */
+    {
+        vb_session_t long_dev_session;
+        vb_session_cfg_t long_dev_cfg = cfg;
+        long_dev_cfg.device_id = "xr872-prod-device-0001";
+        long_dev_cfg.session_id = "s1";
+        CHECK(vb_session_init(&long_dev_session, &long_dev_cfg) == VB_OK);
+        CHECK(strcmp(long_dev_session.device_id, "xr872-prod-device-0001") == 0);
+        CHECK(strcmp(long_dev_session.session_id, "s1") == 0);
+    }
+
     CHECK(vb_session_init(&session, &cfg) == VB_OK);
+    CHECK(strcmp(session.device_id, "host-qemu") == 0);
+    CHECK(strcmp(session.session_id, "host-session") == 0);
     CHECK(vb_session_state(&session) == VB_SESSION_IDLE);
     CHECK(vb_session_start(&session) == VB_OK);
     CHECK(cloud.connect_calls == 1u);

@@ -54,6 +54,19 @@ int main(void)
     CHECK(voice_result.seq == 8u);
     CHECK(strcmp(voice_result.transcript, "今天天气怎么样") == 0);
     CHECK(strcmp(voice_result.answer, "我可以帮你看看。") == 0);
+    /* Standard JSON with spaces after colons (e.g. Python default json.dumps) */
+    {
+        const char spaced_voice[] =
+            "{\n  \"version\": 1, \"type\": \"voice_result\",\n"
+            "  \"session_id\": \"session-2\", \"seq\": 9,\n"
+            "  \"transcript\": \"测试\", \"answer\": \"收到\"\n}";
+        CHECK(vb_cloud_voice_parse_result(spaced_voice,
+              (uint16_t)strlen(spaced_voice), &voice_result) == VB_OK);
+        CHECK(strcmp(voice_result.session_id, "session-2") == 0);
+        CHECK(voice_result.seq == 9u);
+        CHECK(strcmp(voice_result.transcript, "测试") == 0);
+        CHECK(strcmp(voice_result.answer, "收到") == 0);
+    }
     CHECK(vb_cloud_chat_parse_result("{\"version\":2}", 15u, &result) != VB_OK);
     printf("PASS: vb_cloud_proto (request %u bytes, 96-CJK answer=288 bytes)\n", len);
     return 0;

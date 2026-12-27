@@ -8,12 +8,14 @@
 extern "C" {
 #endif
 
+#define VB_VAD_MAX_FRAMES 800u /* 8 s at 10 ms/frame */
+
 typedef struct vb_vad_cfg {
     uint32_t sample_rate;       /* 8000 or 16000 Hz, mono PCM16 */
     uint16_t rms_threshold;     /* Initial engineering default; tune on samples. */
     uint8_t start_frames;       /* Consecutive voiced frames to confirm speech. */
     uint8_t end_silence_frames; /* Tail silence window; pipe discards it. */
-    uint16_t max_frames;        /* Hard utterance cap, at most sample_rate*8/100. */
+    uint16_t max_frames;        /* Hard utterance cap, at most VB_VAD_MAX_FRAMES (8 s). */
 } vb_vad_cfg_t;
 
 typedef struct vb_vad_event {

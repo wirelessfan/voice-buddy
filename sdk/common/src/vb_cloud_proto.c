@@ -101,7 +101,14 @@ static const char *find_key(const char *json, uint16_t len, const char *key)
 
     if (n < 0 || (size_t)n >= sizeof(needle)) return NULL;
     for (p = json; p + n <= end; p++) {
-        if (memcmp(p, needle, (size_t)n) == 0) return p + n;
+        if (memcmp(p, needle, (size_t)n) == 0) {
+            const char *val = p + n;
+            while (val < end && (*val == ' ' || *val == '\t' ||
+                                 *val == '\r' || *val == '\n')) {
+                val++;
+            }
+            return val;
+        }
     }
     return NULL;
 }
