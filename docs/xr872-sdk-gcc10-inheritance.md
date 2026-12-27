@@ -1,0 +1,83 @@
+# XR872 SDK 继承说明
+
+本文固定 `voice-buddy` 使用的 XR872 SDK 来源、编译器和接入边界，供后续
+同事在 Windows 或 CI 中复用。
+
+## SDK 镜像
+
+- 继承仓库：<https://gitee.com/matrix_python/xr872-vb.git>
+- 上游仓库：<https://gitee.com/wukongyishuihan/xradio-skylark-sdk.git>
+- 当前导入版本：`16624d54180928ce0cad083345273caee232ece3`
+- 芯片配置：`xr872`，HOSC `24 MHz`
+
+`xr872-vb` 是独立的供应商 SDK 镜像。`voice-buddy/sdk/` 仍然只放设备无关
+的公共抽象，`products/xr-buddy/` 放 XR872 平台接入和产品代码。不要把供应商
+SDK 的芯片头文件或寄存器逻辑复制进公共层。
+
+## 编译器
+
+验证过的工具链是仓库内的
+`tools/xpack-arm-none-eabi-gcc-10.3.1-xr872-min.zip`，解压后的 `bin` 目录
+作为 `CC_DIR`。压缩包 SHA-256 如下：
+
+```text
+A06934A7C45D13F8914BD62DBF35D6AAF3340EEDECE4E257D9AFE17FA30F9D12
+```
+
+在 Git Bash 中准备路径：
+
+```bash
+export SDK_DIR=/e/path/to/xr872-vb
+export CC_DIR=/e/path/to/xpack-arm-none-eabi-gcc-10.3.1-xr872-min/bin
+printf '__CONFIG_CHIP_TYPE ?= xr872\n__CONFIG_HOSC_TYPE ?= 24\n' > "$SDK_DIR/.config"
+```
+
+Windows PowerShell 使用同一目录时，将 `E:\path\to\...`
+转换成 Git Bash 可识别的 `/e/path/to/...` 形式即可。不要把本机绝对路径写进
+提交文件。
+
+## 构建顺序
+
+先编译 SDK 库，再编译产品工程。`products/xr-buddy/qemu/fw/gcc/Makefile`
+会把 GCC 10 兼容参数传递给 SDK 的递归 make：
+
+```bash
+make -C products/xr-buddy/qemu/fw/gcc \
+  ROOT_PATH="$SDK_DIR" \
+  CC_DIR="$CC_DIR" \
+  SDK_LIB_JOBS=8 \
+  sdk-libs-clean sdk-libs
+
+make -C products/xr-buddy/qemu/fw/gcc \
+  ROOT_PATH="$SDK_DIR" \
+  CC_DIR="$CC_DIR" \
+  -j8 all
+```
+
+如果只验证供应商 SDK，可在镜像中的一个 GCC 工程目录执行 `make lib`，并
+添加 `XR872_GCC10_COMPAT=y`。这个选项只放宽 GCC 10 对旧代码产生的已知诊断，
+不会关闭全局 `-Werror`。
+
+## 目录职责与继承流程
+
+1. 从 `xr872-vb` 克隆指定版本。
+2. 解压 xpack 工具链并设置 `CC_DIR`。
+3. 创建本地 `.config`，选择 `xr872` 和 24 MHz HOSC。
+4. 执行 `sdk-libs-clean sdk-libs`，确保库和产品使用同一组配置。
+5. 编译 `products/xr-buddy/qemu/fw/gcc` 或实际板级工程。
+6. 运行 QEMU qtest，完成网络和固件回归后再安排真板验证。
+
+生成的 `.o`、`.d`、`.map`、`.axf` 和 `.config` 属于工作区文件，不应提交到
+SDK 镜像或 `voice-buddy`。
+
+## 验证边界
+
+当前结果应分两层记录：
+
+- xpack GCC 10.3.1 可以编译 XR872 SDK 的公开源码库。
+- 完整 AXF 链接可能还需要供应商提供的 `rom_symbol.ld` 和对应 ROM 库。没有
+  这些专有资料时，只能报告库编译通过，不能宣称完整固件链接或真板启动通过。
+
+SDK 镜像中的 `bin/` 无线固件和 `lib/` 预编译库是运行时依赖，后续同步上游
+时应保留它们，并在提交说明中写清上游 revision。推送到镜像仓库时只提交 SDK
+本身和构建说明，不提交 API key、私钥、临时日志或本机路径。
