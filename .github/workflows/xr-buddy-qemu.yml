@@ -15,6 +15,7 @@ on:
       - "products/xr-buddy/qemu/**"
       - "!products/xr-buddy/qemu/**/*.md"
       - "products/xr-buddy/port/**"
+      - "products/xr-buddy/app/**"
       - "sdk/common/**"
       - "tools/xr872-qemu-portable.zip"
       - ".github/workflows/xr-buddy-qemu.yml"
@@ -23,6 +24,7 @@ on:
       - "products/xr-buddy/qemu/**"
       - "!products/xr-buddy/qemu/**/*.md"
       - "products/xr-buddy/port/**"
+      - "products/xr-buddy/app/**"
       - "sdk/common/**"
       - "tools/xr872-qemu-portable.zip"
       - ".github/workflows/xr-buddy-qemu.yml"
@@ -117,29 +119,32 @@ jobs:
         id: sdk
         uses: actions/cache@v4
         with:
-          path: sdk
-          key: xr872-sdk-${{ env.SDK_COMMIT }}
+          # NOT "sdk": the workspace already has sdk/common, and a cache
+          # restored there would overwrite the checked-out headers with the
+          # ones saved with an older commit (vb_cloud.h etc.).
+          path: xr872-sdk
+          key: xr872-sdk-${{ env.SDK_COMMIT }}-v2
       - name: fetch the XR872 SDK from Gitee
         if: steps.sdk.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
-          git init -q sdk
-          git -C sdk remote add origin "$SDK_REPO"
-          git -C sdk fetch -q --depth 1 origin "$SDK_COMMIT"
-          git -C sdk checkout -q FETCH_HEAD
+          git init -q xr872-sdk
+          git -C xr872-sdk remote add origin "$SDK_REPO"
+          git -C xr872-sdk fetch -q --depth 1 origin "$SDK_COMMIT"
+          git -C xr872-sdk checkout -q FETCH_HEAD
       - name: build the firmware (gateway port 18082)
         run: |
           set -euo pipefail
-          printf '__CONFIG_CHIP_TYPE ?= xr872\n__CONFIG_HOSC_TYPE ?= 24\n' > sdk/.config
-          make -C products/xr-buddy/qemu/fw/gcc ROOT_PATH="$PWD/sdk" CC_DIR="$PWD/xpack/bin" \
+          printf '__CONFIG_CHIP_TYPE ?= xr872\n__CONFIG_HOSC_TYPE ?= 24\n' > xr872-sdk/.config
+          make -C products/xr-buddy/qemu/fw/gcc ROOT_PATH="$PWD/xr872-sdk" CC_DIR="$PWD/xpack/bin" \
             SDK_LIB_JOBS="$(nproc)" sdk-libs-clean sdk-libs
-          make -C products/xr-buddy/qemu/fw/gcc ROOT_PATH="$PWD/sdk" CC_DIR="$PWD/xpack/bin" \
+          make -C products/xr-buddy/qemu/fw/gcc ROOT_PATH="$PWD/xr872-sdk" CC_DIR="$PWD/xpack/bin" \
             -j"$(nproc)" all VB_NET_PORT="$GATEWAY_PORT"
           ls -l products/xr-buddy/qemu/fw/gcc/vb_qemu.axf
       - name: build the voice app firmware (shared audio -> pipe -> cloud loop)
         run: |
           set -euo pipefail
-          make -C products/xr-buddy/qemu/fw/gcc ROOT_PATH="$PWD/sdk" CC_DIR="$PWD/xpack/bin" \
+          make -C products/xr-buddy/qemu/fw/gcc ROOT_PATH="$PWD/xr872-sdk" CC_DIR="$PWD/xpack/bin" \
             NETWORK_ONLY=y VB_APP=voice __CONFIG_ROM=y \
             -j"$(nproc)" all VB_NET_PORT="$GATEWAY_PORT" VB_VOICE_ROUNDS=100
           ls -l products/xr-buddy/qemu/fw/gcc/vb_voice.axf
