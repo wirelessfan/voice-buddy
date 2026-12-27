@@ -1,6 +1,7 @@
 # voice-buddy 云端网关设计（P0 对齐 · P1–P3 演进）
 
-> 版本 v1.1（2026-12-27）。本文是云端网关的整体设计：**P0 部分与已冻结的契约一致，只引用、不重定义**；P1–P3 是在它之上的演进设计。
+> 版本 v1.2（2026-12-27）。本文是云端网关的整体设计：**P0 部分与已冻结的契约一致，只引用、不重定义**；P1–P3 是在它之上的演进设计。
+> v1.2 变更：用按量付费通用 Key 实测打通 LLM、双工 TTS、流式 ASR、整段 ASR（§2）；端点统一为通用域名 `dashscope.aliyuncs.com`；模型 ID 换成带免费额度的 3.1 型号；`qwen-turbo` 已下架（G9）。
 > P0 规范来源（与本文冲突时以它们为准）：
 > - [`vps-audio-asr-requirements.md`](vps-audio-asr-requirements.md) — VPS 语音 ASR 需求与交接约定
 > - [`voice-buddy-p0-audio-protocol.md`](voice-buddy-p0-audio-protocol.md) — P0 音频协议
@@ -21,6 +22,7 @@
 | 上游 | 阿里云百炼 Qwen / Qwen-Audio；LLM 统一走 OpenAI 兼容 `chat/completions` | 豆包、DeepSeek 等同为 OpenAI 兼容，后续只加配置 |
 | 实现 | P0 保持「标准库单文件 + systemd」（现状）；P1 新增一个 asyncio 流式服务，不动已上线的 P0 进程 | P0 已在公网回归，流式需要 async，分开演进风险最小 |
 | 密钥 | 只在 VPS 的 `/etc/voice-buddy/gateway.env`（权限 600）；设备只持有设备 token | 沿用 P0 约定，端侧永不接触模型 Key |
+| 上游端点 | 统一走通用域名：LLM `https://dashscope.aliyuncs.com/compatible-mode/v1`，语音 `wss://dashscope.aliyuncs.com/api-ws/v1/inference`；评估期用 `qwen3.8-flash` + `qwen-audio-3.1-*` | `[实测]` 全链路可用且都在免费额度内；工作空间域名对本账号 403 |
 
 **必须先处理的风险**：开发机上 ZCode provider 里的百炼 Key 是 Token Plan / Coding Plan 套餐 Key（`sk-sp-`），官方条款禁止用于「自定义应用程序后端」，越界可被封禁（§2.3）。现有网关默认端点 `dashscope.aliyuncs.com` 配按量付费 Key 是正确做法，保持不变。
 
@@ -53,6 +55,7 @@
 | G6 | IMA ADPCM 帧格式未定义 | 协议只写「4 bit」，未写是否带 WAV/块头、初始状态 | §4.0 |
 | G7 | 文档引用的代码不在分支 | `vb_session`、有界 JSON 编解码、`test-vps-gateway.py`、`mock_ai.py` 的 `MOCK_AI_UPSTREAM`、qtest 改判 `chat_result.answer`，均未见提交 | §13 |
 | G8 | 公网仍为 HTTP | 生产需域名、HTTPS、设备端证书校验 | §8、§11 |
+| G9 | 网关默认模型 `qwen-turbo` 已下架 | `[实测]` 通用域名返回 404 `model_not_found`，现有 `VB_MODEL_NAME` 默认值不可用 | §2.1、附录 A |
 
 ### 1.3 端侧约束（对云端的影响）
 
@@ -98,31 +101,34 @@
 
 ### 2.1 端点与模型
 
+下表 `[实测]` 均为 2026-12-27 用按量付费通用 Key（`sk-ws-`，账户余额 0）在通用域名上的结果，探测脚本见附录 B。
+
 | 用途 | 端点 | 模型 | 计费口径 | 标注 |
 |---|---|---|---|---|
-| LLM（OpenAI 兼容） | `POST https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions`（现有网关默认值，按量付费） | P0 `qwen-turbo`；P1 `qwen3.8-flash`（默认）/ `qwen3.7-plus` / `qwen4-max` | Token | 端点为现有代码默认值；模型可用性 `[待验证]` |
-| 整段 ASR（P0） | MaaS 域名，按 ASR-Message 接入文档 | `qwen-audio-3.1-asr-flash-message` 一类 | `[待验证]` | `[文档]` 仅见模型清单；接入细节待核对 |
-| 流式 ASR（P1） | `wss://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/api-ws/v1/inference` | `qwen-audio-3.0-asr-flash-streaming` | 音频时长 `usage.duration` | `[文档]`；线上调用 `[待验证]` |
-| 双工流式 TTS（P1） | 同上 `/api-ws/v1/inference` | `qwen-audio-3.0-tts-plus` | 字符数 `usage.characters` | `[文档]`；线上调用 `[待验证]` |
-| 实时语音对话（P3） | `wss://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/api-ws/v1/realtime?model=qwen-audio-3.0-realtime-plus` | `qwen-audio-3.0-realtime-plus` | 文本+音频输出 150 元/百万 token（北京） | `[文档]` |
-| Token Plan 端点 | `https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1` | 25 个模型，含 `qwen-audio-3.0-asr-flash` / `-tts-plus` / `-realtime-plus` | Credits | `[实测]` `GET /models` 200；**条款禁止后端使用，见 §2.3** |
+| LLM（OpenAI 兼容） | `POST https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions` | `qwen3.8-flash`（默认，免费额度 100 万 token）/ `qwen3.7-plus` / `qwen-plus` | Token：0.8 / 2.7 元每百万（qwen3.8-flash） | `[实测]` 200；流式、工具、关思考均可用；`qwen-turbo` 404 `model_not_found` |
+| 整段 ASR（P0） | `wss://dashscope.aliyuncs.com/api-ws/v1/inference` | `qwen-audio-3.1-asr-flash-message`（免费额度 100 万 token） | Token：输入 6 / 输出 4.5 元每百万 | `[实测]` 与流式版同一套 `run-task` 流程：发完整段音频 → `finish-task` → 最终句 |
+| 流式 ASR（P1） | 同上 | `qwen-audio-3.1-asr-flash-streaming`（免费额度 100 万 token）；备选 `qwen-audio-3.0-asr-flash-streaming`（0.00033 元/秒，无免费额度） | 同上 | `[实测]` 中间结果逐字增长，最终文本正确 |
+| 双工流式 TTS（P1） | 同上 | `qwen-audio-3.1-tts-flash`（免费额度 100 万 token） | Token + 字符（`usage.characters`）；单价 `[待验证]` | `[实测]` 文本发出后 0.23–0.60 s 出首帧 |
+| 实时语音对话（P3） | `wss://…/api-ws/v1/realtime?model=…` | `qwen-audio-3.0-realtime-plus` | 文本+音频输出 150 元/百万 token | `[文档]`；不在免费额度内，未调用 |
+| 工作空间域名 | `https://ws-{WorkspaceId}.cn-beijing.maas.aliyuncs.com/…` 及对应 `wss://` | — | — | `[实测]` 除 `/models` 外全部 403 `Endpoint.AccessDenied`，原因未查明；**本账号不要使用** |
+| Token Plan 端点 | `https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1` | 25 个模型 | Credits | `[实测]` `GET /models` 200；**条款禁止后端使用，见 §2.3** |
 
-鉴权统一为 `Authorization: Bearer <API_KEY>`；可选头 `X-DashScope-WorkSpace`、`X-DashScope-DataInspection`（非必要不启用）。
+鉴权统一为 `Authorization: Bearer <API_KEY>`。同一把按量付费 Key 对通用域名上的 LLM 与语音模型全部有效；0 余额不影响免费额度内的调用（`[实测]`）。可选头 `X-DashScope-DataInspection` 非必要不启用。
 
 ### 2.2 协议要点
 
-**整段 ASR（P0 用）**：对应交接约定 §5 的 `transcribe(audio_pcm16, sample_rate, channels, request_context) → transcript, provider_request_id, duration_ms`。百炼流式 ASR 接受的格式是 pcm / wav / mp3 / opus / speex / aac / amr，**不含 IMA ADPCM**，所以 P0 网关先解码为 PCM16 是必要步骤；8 kHz 档若供应商只收 16 kHz，再在网关重采样。
+**整段 ASR（P0 用）**：对应交接约定 §5 的 `transcribe(audio_pcm16, sample_rate, channels, request_context) → transcript, provider_request_id, duration_ms`。`[实测]` `qwen-audio-3.1-asr-flash-message` 走与流式版相同的 WebSocket 任务流程（`run-task` → 发完整段音频 → `finish-task`），`task-finished` 前收到最终句，实测 4 s 音频约 60 token。百炼 ASR 接受的格式是 pcm / wav / mp3 / opus / speex / aac / amr，**不含 IMA ADPCM**，所以 P0 网关先解码为 PCM16 是必要步骤；8 kHz 档若供应商只收 16 kHz，再在网关重采样。
 
 **流式 ASR** `[文档]`
 - `run-task`：`header{action:"run-task", task_id:<uuid>, streaming:"duplex"}`，`payload{task_group:"audio", task:"asr", function:"recognition", model, parameters{format:"pcm", sample_rate:16000, max_sentence_silence, language_hints, vocabulary...}, input{context:[...]}}`；收到 `task-started` 后才能发二进制音频；`input.context` 可放最近 5 轮 user/assistant 文本（每轮 ≤ 400 字）做偏置。
-- `result-generated`：`payload.output.sentence{id, begin_time, end_time, text, sentence_begin, sentence_end(true=该句最终), heartbeat, words[], stash}`；`sentence_end` 只表示一句结束，任务结束以 `task-finished` 为准；`task-failed` 后连接被关闭。
+- `result-generated`（`[实测]`）：`payload.output.sentence{sentence_id, begin_time, end_time, text, sentence_begin, sentence_end(true=该句最终), words[{begin_time, end_time, text, punctuation, fixed}]}`，同级还有 `payload.output.text` 与 `payload.output.request_id`；`sentence_end` 只表示一句结束，任务结束以 `task-finished` 为准（`usage{duration, input_tokens, output_tokens}`，实测 4 s 音频 60 token）；`task-failed` 后连接被关闭。
 - `max_sentence_silence` 默认 800 ms，可设 200–6000 ms → 服务端自带断句。
 
 **双工流式 TTS** `[文档]`
 - `run-task`：`payload{task_group:"audio", task:"tts", function:"SpeechSynthesizer", model, parameters{text_type:"PlainText", voice, format:"pcm", sample_rate, volume, rate, pitch, enable_ssml:false}, input{}}`；收到 `task-started` 后可多次 `continue-task` 发送文本片段（同一 `task_id`）；服务端自动分句并立即合成；文本发完必须 `finish-task`，否则末尾音频不完整。
-- `result-generated`：`payload.output.sentence{index, type:"sentence-begin"|"sentence-synthesis"|"sentence-end", original_text, normalized_text, words[]}`；每个 `sentence-synthesis` 事件后紧跟一帧二进制音频；`usage` 为累计值，以 `task-finished` 为准。
+- `result-generated`（`[实测]`）：`payload.output.type` 为 `sentence-begin` / `sentence-synthesis` / `sentence-end`（**`type` 在 `output` 下，不在 `sentence` 内**），`payload.output.sentence{index, words[]}`、`original_text`、`normalized_text`；每个 `sentence-synthesis` 事件后紧跟一帧二进制音频；`task-finished` 的 `usage{input_tokens, output_tokens, total_tokens, characters}` 为最终用量（实测 37 字符 → 65 token，16 kHz PCM 3.65 s）。
 
-**LLM** `[实测]`：OpenAI 兼容接口带 `tools` 可正常返回 `tool_calls`（在 Token Plan 端点用 `qwen3.8-flash` / `qwen3.7-plus` 验证，1.9–2.5 s，响应带 `reasoning_content`）。语音路径需关闭思考（`enable_thinking:false`，配合 `stream:true`）；该参数在按量付费端点上的效果 `[待验证]`。P0 现有实现是非流式 `qwen-turbo`，无工具。
+**LLM** `[实测]`（通用域名，`qwen3.8-flash`，流式）：`enable_thinking:false` 时没有 `reasoning_content`，首字 0.96–1.37 s（开发机，含建连）；带 `tools` 的流式调用正常返回 `tool_calls`（`get_weather`），总 1.2–1.6 s。不关思考时波动很大：一次首字 1.06 s，另一次 6.27 s（385 个思考 token），所以语音路径必须关闭。P0 现有实现是非流式 `qwen-turbo`，无工具，且该模型已下架（G9）。
 
 **实时语音对话** `[文档]`：OpenAI-Realtime 风格事件——`session.update{session{modalities:["audio","text"], voice, instructions, input_audio_format:"pcm", output_audio_format:"pcm", turn_detection{type:"server_vad", threshold, silence_duration_ms}}}`、`input_audio_buffer.append{audio:<base64 pcm>}`（16 kHz 单声道 int16）；下行 `conversation.item.input_audio_transcription.completed`、`response.audio_transcript.delta|done`、`response.audio.delta`（24 kHz 单声道 int16）。模型页标注支持 Function Calling、联网搜索、语音打断；限流 RPM 60 / TPM 100,000。
 
@@ -198,6 +204,7 @@ products/linux-buddy/
     ├── voice-buddy-stream.service  # P1
     ├── gateway.env.example         # 现有；新键位见附录 A
     ├── deploy_vps.sh               # 现有；P1 追加 venv 安装
+    ├── probes/bailian_probe.py     # 上游探测（附录 B）：Key 从仓库外文件读取，不打印
     └── tests/
         ├── test_gateway.py         # P0：/v1/chat、/v1/audio 契约与错误映射（stub 模式，不联网）
         ├── test_stream.py          # P1：轮次、打断、上游 429/5xx/超时、配额、重连、坏包、背压
@@ -331,7 +338,7 @@ docs/
 | `unauthorized` | 401 | 握手 401；关闭码 4000 | 停止重试，等待配置更新 |
 | `audio_timeout` | 408 | ASR 超时 | 最多重试一次 |
 | `audio_too_large` | 413 | 超过 `max_listen_ms` 或帧过大 | 缩短片段或降档 |
-| `quota_exceeded` | 429 | 设备或服务配额耗尽；关闭码 4003 | 延迟提示，回到 LISTEN |
+| `quota_exceeded` | 429 | 设备或服务配额耗尽；上游 403 `AllocationQuota.FreeTierOnly`（免费额度用完即停）；关闭码 4003 | 延迟提示，回到 LISTEN |
 | `asr_unavailable` | 502 | ASR 不可用、5xx、任务失败 | 退避后最多重试一次 |
 | `model_unavailable` | 502 | LLM 不可用、超时、5xx | 退避后最多重试一次 |
 | `rate_limited`（新增） | — | 上游 429 | 按 `retry_after_ms` 等待后重试一次 |
@@ -469,6 +476,10 @@ class RealtimeSession(Protocol):                                # P3
 | P1 | 网络 + 端侧抖动缓冲 | 150–300 ms |
 | P1 | **说完 → 听到首个回复音频** | **1.4–2.7 s** |
 | P3 | 同上 | ≤ 1.0 s |
+
+实测（开发机 → 百炼北京，每次新建 TLS 连接）：LLM 首字 0.96–1.37 s；TTS 文本发出到首帧 0.23–0.60 s；ASR 音频开始发送到首个中间结果 0.99 s。VPS 在北京机房并复用连接后预计更低，`[待验证]`。
+
+实测用量（一轮：上行 4.65 s 音频、回复 37 字符）：流式 ASR 60 token、TTS 65 token、LLM 46–310 token。三个模型的免费额度各 100 万 token，控制台显示约 2027-03-12 到期（2026-12-27 查看时剩余 75 天），评估期够用。
 
 ---
 
@@ -635,7 +646,7 @@ P0 状态与 `vb_session`（`prototype_plan.md` M3）命名对应：LISTEN ≈ W
 
 | 阶段 | 内容 | 验收 |
 |---|---|---|
-| **P0（当前）** | 实现 `/v1/audio`（G1）、ASR adapter（G2）、指标（G4）；修复 G3、G5；回写 G6 到 P0 协议；补 `tests/test_gateway.py`；部署到 VPS | 交接约定 §9 的九条证据全部提供；本机 `pytest` 全绿且不联网；`seq:-1` 返回 400 |
+| **P0（当前）** | 实现 `/v1/audio`（G1）、ASR adapter（G2，百炼实现用 `qwen-audio-3.1-asr-flash-message`）、指标（G4）；修复 G3、G5、G9；回写 G6 到 P0 协议；补 `tests/test_gateway.py`；部署到 VPS | 交接约定 §9 的九条证据全部提供；本机 `pytest` 全绿且不联网；`seq:-1` 返回 400；默认模型调用返回 200 |
 | **P1 流式闭环** | 流式服务 + WS 协议 + 黄金向量；百炼流式 ASR / LLM 流式 + 工具 / 双工 TTS adapter；`session`、级联管线、端点判定、打断、情绪标记；HTTPS 上线；CI 工作流 | 脚本客户端 20 轮：`vb_turn_e2e_ms` p50 ≤ 2.0 s（目标）；打断 ≤ 300 ms；注入 429 / 超时 / 5xx 得到正确 `error`；C/Python 黄金向量一致；日志无 Key |
 | **P2 记忆与运维** | 记忆 T1–T3（T4 可选）、一机一密、OTA 清单、管理 API、`routing.yaml`、配额 | 跨 session 记忆生效且可删除；灰度设备拿到指定模型；VPS 上 `wss` 可达 |
 | **P3 升级** | 实时管线配置化、Opus（端侧具备后）、WebRTC / AOQ 直连、Postgres + pgvector | 同一端侧固件在三种模型后端下对话正常 |
@@ -647,7 +658,8 @@ P0 状态与 `vb_session`（`prototype_plan.md` M3）命名对应：LISTEN ≈ W
 | 风险 / 待验证 | 影响 | 处理 |
 |---|---|---|
 | Token Plan Key 条款禁止后端使用（§2.3） | 误用导致 Key 被封，连带影响开发环境 | 网关只用按量付费 Key（现状已如此） |
-| 语音端点线上调用未执行：整段 ASR、流式 ASR、双工 TTS、实时模型；`enable_thinking:false` 在按量付费端点的效果 | adapter 细节可能需调整 | 按附录 B 执行并回填本文 |
+| 实时语音对话模型（P3）未实测：不在免费额度内 | P3 管线细节待核 | 评估期结束后再测 |
+| 工作空间域名对本账号 403 `Endpoint.AccessDenied` | 文档里 MaaS 域名的写法不可用 | 统一走 `dashscope.aliyuncs.com`；需要工作空间域名时先在控制台排查授权 |
 | IMA ADPCM 帧格式未定义（G6） | 设备编码器与网关解码器对不上 | §4.0 建议回写 P0 协议后冻结 |
 | 8 kHz 档对儿童语音的识别率 | `low_cost` 档不可用 | 用儿童语音样本分别评估 8 kHz 与 16 kHz（P0 架构 §4.2 已提出） |
 | 文档与代码不一致（G7） | 按 P0 架构「当前完成度」表推进会落空 | 确认这些代码所在的工作副本并推送，或修正文档 |
@@ -657,7 +669,7 @@ P0 状态与 `vb_session`（`prototype_plan.md` M3）命名对应：LISTEN ≈ W
 | 端侧 TLS 内存 / CPU（XR872） | 握手失败或功耗上升 | W1 与 §11.2 预算，样机实测；CA 包裁剪到单根证书 |
 | 儿童语音识别准确率与 TTS 音色 | 体验 | 热词表（昵称、家庭成员）、`language_hints`；音色试听后定稿 `[待验证]` |
 | 上游协议版本漂移（3.0 → 3.1 模型命名变化） | adapter 失效 | 模型 ID 全部走环境变量 / 配置；stub 回归 + 上游探活 |
-| 计费单价（ASR 时长、TTS 字符、LLM Token）未核实 | 成本模型缺失（P0 架构 §6 为估算） | 按百炼计费页补全；`vb_usage_*` 指标已预留 |
+| `qwen-audio-3.1-tts-flash` 按 token 的单价未核；其余单价已核（§2.1） | 成本模型不完整（P0 架构 §6 为估算） | 控制台账单核对；`vb_usage_*` 指标已预留 |
 
 借鉴声明：端云交互（JSON + 二进制帧复用、唤醒→录音→上行→TTS 回放→打断的状态机）参考 gitee `henry121/xiao-zhi` 的设计思路，不拷贝代码。
 
@@ -671,7 +683,7 @@ VB_GATEWAY_HOST=127.0.0.1
 VB_GATEWAY_PORT=18082
 VB_MODEL_MODE=echo                      # echo | openai_compatible
 VB_MODEL_URL=https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions
-VB_MODEL_NAME=qwen-turbo                # P1 Agent 建议 qwen3.8-flash
+VB_MODEL_NAME=qwen3.8-flash           # qwen-turbo 已下架（404），不可再用
 VB_MODEL_API_KEY=                       # 只在 VPS，mode 600
 VB_MODEL_TIMEOUT=12
 VB_ANSWER_MAX_CHARS=96
@@ -694,12 +706,13 @@ VB_STREAM_PORT=18083
 VB_STREAM_HEARTBEAT_MS=20000
 VB_LLM_STREAM_MODEL=qwen3.8-flash
 VB_LLM_ENABLE_THINKING=false
-VB_ASR_WS_URL=wss://{WORKSPACE_ID}.cn-beijing.maas.aliyuncs.com/api-ws/v1/inference
-VB_ASR_WS_MODEL=qwen-audio-3.0-asr-flash-streaming
+VB_ASR_WS_URL=wss://dashscope.aliyuncs.com/api-ws/v1/inference   # 工作空间域名对本账号 403，勿用
+VB_ASR_MESSAGE_MODEL=qwen-audio-3.1-asr-flash-message            # P0 整段识别；免费额度 100 万 token
+VB_ASR_WS_MODEL=qwen-audio-3.1-asr-flash-streaming               # P1 流式；免费额度 100 万 token
 VB_ASR_MAX_SILENCE_MS=600
-VB_TTS_WS_URL=wss://{WORKSPACE_ID}.cn-beijing.maas.aliyuncs.com/api-ws/v1/inference
-VB_TTS_WS_MODEL=qwen-audio-3.0-tts-plus
-VB_TTS_VOICE=                           # 试听后定稿
+VB_TTS_WS_URL=wss://dashscope.aliyuncs.com/api-ws/v1/inference
+VB_TTS_WS_MODEL=qwen-audio-3.1-tts-flash                         # 免费额度 100 万 token
+VB_TTS_VOICE=longanhuan_v3.1                                     # 实测可用；儿童音色试听后定稿
 VB_TTS_SAMPLE_RATE=16000
 
 # ---- P2 ----
@@ -723,15 +736,17 @@ curl -s -X POST http://127.0.0.1:18099/v1/chat -H 'Content-Type: application/jso
 # /v1/audio 接入后按 docs/vps-audio-asr-requirements.md §9 逐条取证
 ```
 
-语音上游端点验证（用按量付费 Key；结果回填 §2）：
+上游端点探测（`[实测]` 2026-12-27 全部通过；用按量付费通用 Key，不要用 `sk-sp-` 套餐 Key）：
 
 ```bash
-export VB_MODEL_API_KEY=<按量付费 Key>     # 不要用 sk-sp- 套餐 Key
-python3 -m vbgw.probes.bailian --all        # P1 提供：models / chat(stream+tools, enable_thinking=false)
-                                             # / asr-message / asr-stream / tts-duplex / realtime
+pip install websocket-client
+python -I products/linux-buddy/vps-gateway/probes/bailian_probe.py /path/to/key.txt all
+#   llm : qwen3.8-flash 流式，关思考 / 带工具 / 开思考 三次对照
+#   tts : qwen-audio-3.1-tts-flash 双工合成，PCM 存到临时目录
+#   asr : 用上一步音频跑 qwen-audio-3.1-asr-flash-streaming 与 -message
 ```
 
-每项输出：HTTP 状态或事件序号、首包延迟、采样率 / 格式、`usage`；失败项原样打印 `error_code / error_message`。
+Key 文件放在仓库外，一行 `sk-ws-…`；脚本只读取不打印。每项输出：HTTP 状态或事件计数、首帧延迟、`usage`；失败时原样打印上游错误体。
 
 ## 附录 C：验证状态清单（2026-12-27）
 
@@ -743,6 +758,9 @@ python3 -m vbgw.probes.bailian --all        # P1 提供：models / chat(stream+t
 | `chat/completions` + `tools`（`qwen3.8-flash` / `qwen3.7-plus`） | `[实测]` 200，正确 `tool_calls`；默认带 `reasoning_content` |
 | 通用 DashScope 端点 + 套餐 Key | `[实测]` 401 `invalid_api_key` |
 | Token Plan 使用范围 | `[文档]` 官方原文，禁止自定义应用后端 |
-| 整段 ASR、流式 ASR、双工 TTS、实时对话协议 | `[文档]` 官方页面；整段 ASR 仅见模型清单 |
-| 语音端点线上调用、`enable_thinking:false` 效果 | `未执行`（见附录 B） |
+| 整段 ASR / 流式 ASR / 双工 TTS（通用域名，按量付费 Key） | `[实测]` 全部成功；TTS 音频回灌 ASR 文本一致 |
+| `enable_thinking:false`（`qwen3.8-flash` 流式） | `[实测]` 无 reasoning；开思考时首字 1.06–6.27 s |
+| 工作空间域名 `ws-….cn-beijing.maas.aliyuncs.com` | `[实测]` 模型调用全部 403 `Endpoint.AccessDenied` |
+| `qwen-turbo` 是否在售 | `[实测]` 404 `model_not_found` |
+| 账户余额 0 时的调用 | `[实测]` 免费额度内不受影响 |
 | 延迟、并发、端侧资源预算 | `待样机验证` / `[待验证]` |
