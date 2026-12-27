@@ -1,7 +1,7 @@
 # sdk 原型方案（2026-12-26，供各平台对齐）
 
 > 目标：把已冻结的契约头变成**一条在 host 上能跑通、能回归的闭环**，再让 `bk-buddy` / `xr-buddy` 只写 `port/`。
-> 状态：契约 v0.5.0（`sdk/common`，`vb_wifi` 按 `docs/wifi_port_mapping.md` 修订、`vb_ota` 按 `docs/ota_port_mapping.md` 修订、`vb_pm` 按 `docs/pm_port_mapping.md` 修订）；M1（音频/AEC 闭环）与 M2（WiFi/OTA/PM 三个状态机）全部落地并有 host 回归；M3（`vb_session`/`vb_pipe`）与 M4（薄 port）待做。
+> 状态：公共音频链路正在分阶段实现：协议/ADPCM、`vb_vad`/`vb_pipe` 与 VPS 本地 stub `/v1/audio` 已有本地回归；真实 ASR、HTTP transport、XR872 guest 源码接线与真板验证仍待完成。历史 M1/M2 状态请勿当成本轮验证证据。
 
 ## 1. 已有资产（不要重做，也不要另起命名）
 
@@ -32,10 +32,10 @@ L3 薄 port  products/{bk,xr}-buddy/port/*.c      （最后写，只做 API 翻�
 | `src/vb_wifi_sm.c` + `include/vb_wifi_sm.h` | 配网/连接状态机：`IDLE/SCANNING/CONNECTING/ONLINE/BACKOFF/AP`，扫描/连接超时、指数退避+抖动+上限、手动断开保护、事件去重；**已完成（M2 WiFi 部分）** | vb_wifi + vb_osal |
 | `src/vb_ota_sm.c` + `include/vb_ota_sm.h` | 下载进度→finish 校验布防→启动恢复待确认→confirm/超时自动回滚/失败自动 abort；XR872（无确认/无回滚）与 BK7258 A/B 差异由 `get_info` 与 ops 返回值吸收；**已完成（M2 OTA 部分）** | vb_ota + vb_osal |
 | `src/vb_pm_sm.c` + `include/vb_pm_sm.h` | `RUN→SLEEPING→RUN`（深睡被接受等待复位/冷启动 `boot_wake`）；参数/能力校验、休眠锁 `lock_mask`、`VB_EVENT_PM_WAKE`、唤醒源归一与统计；驱动挂起回调留在 port 内注册；**已完成（M2 PM 部分）** | vb_pm |
-| `src/vb_session.c` | 语音会话状态机：`IDLE→WAKING→LISTEN→UPLINK→THINK→SPEAK`，`BARGE_IN` 从 SPEAK 直接回 LISTEN | vb_aec 事件 + vb_cloud |
+| `src/vb_session.c` | 文本和 ADPCM 音频会话入口：upload source/cancel、voice_result 校验、取消后迟到响应忽略 | vb_cloud + vb_cloud_proto |
+| `src/vb_vad.c` + `src/vb_adpcm.c` + `src/vb_pipe.c` | 10ms 能量 VAD/端点裁尾与固定缓冲连续 ADPCM 编码 | audio PCM16 |
 
-可选第二批：`src/vb_pipe.c`（audio→aec→vad→session 回调串联）、`src/vb_cloud_proto.c`（网关 JSON 编解码，只走 `vb_net`）。
-判据：**每个状态机只依赖 ops 与自己的 ctx**，可脱离硬件跑单测；回调上下文、重入约束在头文件写清。
+当前还缺：真实 HTTP transport、transport 超时/有限重试状态机和 pipe→session 应用层编排。
 
 ### L2 参考平台 `products/host-buddy/`（纯 host 运行；M1/M2 已落地，net/cloud 待 M3）
 
@@ -65,7 +65,7 @@ L3 薄 port  products/{bk,xr}-buddy/port/*.c      （最后写，只做 API 翻�
 | M0 | 契约 + 注册表（已完成） | `make -C sdk/common test` 编译通过；ARM GCC `-Werror` 干净 |
 | M1 ✅ | `host-buddy` + `osal/audio/aec` mock + `vb_ringbuf` | **已完成（2026-12-26）**：`make -C products/host-buddy test` 300 帧通过，零积压/0 帧算法时延断言、ERLE 91.5 dB（mock）、WAV 产物 |
 | M2 ✅ | wifi / ota / pm 三个状态机 | **WiFi 已完成（2026-12-26）**：契约取据 `sdk/common/docs/wifi_port_mapping.md`（先核对 XR872/BK7258 真实 API 再修订 `vb_wifi.h` v0.3.0）；`vb_wifi_sm` + `wifi_mock` + `tests/test_wifi_sm.c` 跑通扫描/连接/超时/退避封顶/抖动/手动断开/AP/事件去重。**OTA 已完成（2026-12-26）**：契约取据 `sdk/common/docs/ota_port_mapping.md`（`vb_ota.h` v0.4.0：双芯片真实 OTA 接口 → 仅保留引导持久态 + `abort`）；`vb_ota_sm` + `ota_mock` + `tests/test_ota_sm.c` 跑通 XR 永久切换、BK A/B 确认、确认超时回滚/回滚失败、37% 写入失败掉电重试、失败自动 abort。**PM 已完成（2026-12-26）**：契约取据 `sdk/common/docs/pm_port_mapping.md`（`vb_pm.h` v0.5.0：三层模式对齐 + `get_info`/`enter` + 唤醒源归一）；`vb_pm_sm` + `pm_mock` + `tests/test_pm_sm.c` 跑通 XR/BK/裁剪 profile 能力校验、休眠锁阻塞、原地唤醒事件、深睡 SLEEPING/冷启动 `boot_wake`、DEEP 原地返回与进入失败 |
-| M3 | `vb_session` + `vb_pipe` | host 上跑通「唤醒→录音→上行→TTS 回放→AEC 参考 tee→打断→再听」全链路，输出会话日志 |
+| M3（语音链路进行中） | 协议、连续 IMA ADPCM、VAD/pipe、音频上传契约、VPS stub handler | 本地 C/Python 单测及 SDK session 101 轮、HTTP 100 轮通过；真实 ASR、`vb_net` HTTP transport、XR872 QEMU 公共语音流程与源码编译仍待做，详见 `docs/voice-pipeline-validation.md` |
 | M4 | `bk-buddy` 薄 port | 真板最小闭环：OSAL 调度→Wi-Fi→音频 loopback/AEC→云端 ping→OTA A/B 回滚→深睡唤醒恢复 |
 
 ## 4. 两条容易踩错的工程决定（与 review 的差异）

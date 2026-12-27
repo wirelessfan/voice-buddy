@@ -33,7 +33,12 @@
 | `include/vb_aec.h` | AEC 开关、参数控制与 VAD/KWS/打断事件 ops |
 | `include/vb_pm.h` | 低功耗模式/唤醒源能力与进入 ops（v0.5.0：三层模式 `LIGHT_SLEEP/STANDBY/DEEP_SLEEP` + `wake_caps[3]` + `boot_wake`；ops 仅 `get_info` + `enter`） |
 | `include/vb_ota.h` | OTA 写入/校验/布防/确认/回滚 ops（v0.4.0：仅暴露引导元数据持久态 `IDLE/PENDING_CONFIRM`，新增 `abort`） |
-| `include/vb_cloud.h` | VPS 网关消息与会话契约（平台无关服务层接口） |
+| `include/vb_cloud.h` | VPS 网关会话契约与异步有界音频上传 source/cancel 接口（总长度 `uint32_t`；source 生命周期到完成回调） |
+| `include/vb_cloud_proto.h` + `src/vb_cloud_proto.c` | 有界文本/语音结果 JSON 解析，UTF-8 transcript/answer 固定字节上限 |
+| `include/vb_adpcm.h` + `src/vb_adpcm.c` | 无头连续 IMA ADPCM 4-bit 编解码，状态跨帧保留、奇数样本末尾补零 |
+| `include/vb_vad.h` + `src/vb_vad.c` | 10 ms 单声道 PCM16 能量 VAD、启动确认、尾静音端点及 8 秒帧数上限 |
+| `include/vb_pipe.h` + `src/vb_pipe.c` | 调用方固定缓冲的 VAD→端点裁尾→ADPCM 管线；不做 malloc，默认实例含约 9.6 KiB 尾静音缓冲 |
+| `include/vb_session.h` + `src/vb_session.c` | 文本及音频上传会话入口；音频结果检查 session/seq、取消后忽略迟到响应 |
 | `include/vb_platform.h` | `vb_platform_ops_t` 聚合注册、能力查询与统一初始化入口 |
 | `include/vb_ringbuf.h` | 定长字节环形缓冲（SPSC、无锁、无分配），帧队列基础原件 |
 | `include/vb_wifi_sm.h` | WiFi 连接状态机：扫描/连接超时、指数退避+抖动、手动断开保护、SoftAP 互斥 |
@@ -48,6 +53,8 @@
 | `src/vb_wifi_sm.c` | WiFi 状态机实现（只依赖 `vb_wifi_ops` + `vb_osal`，可在 host 单测） |
 | `src/vb_ota_sm.c` | OTA 状态机实现（只依赖 `vb_ota_ops` + `vb_osal`，周期 tick + 截止时间；可在 host 单测） |
 | `src/vb_pm_sm.c` | 低功耗睡眠决策状态机实现（只依赖 `vb_pm_ops`，无定时器/无分配；可在 host 单测） |
+| `tests/test_adpcm.c` | IMA 字节向量、跨帧状态与末尾 padding 回归；与网关 Python 共读 `tests/fixtures/voice-p0/ima_vector.txt` |
+| `tests/test_session.c` | host 侧文本与音频上传模拟：voice_result 解析、取消后迟到响应丢弃 |
 | `tests/test_common.c` | host 侧最小回归：mock 平台注册、能力查询、日志回调 |
 | `tests/test_ringbuf.c` | host 侧环形缓冲回归：回绕、溢出裁剪、边界 |
 

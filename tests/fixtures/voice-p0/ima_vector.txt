@@ -1,0 +1,10 @@
+# P0 ADPCM golden vector v1
+# Source: five synthetic PCM16 samples, little-endian: 0, 1000, -1000, 32767, -32768.
+# Expected continuous IMA ADPCM bytes (predictor=0, step_index=0, high nibble first):
+# 07 f7 f0 (odd-sample low nibble is padding)
+# Derived from the IMA step/index tables and integer shift equations frozen in
+# docs/voice-buddy-p0-audio-protocol.md §2.1. No third-party code/data; CC0-style
+# synthetic test data. C and Python tests must consume this same vector.
+pcm16le=0000e80318fcff7f0080
+adpcm=07f7f0
+sample_count=5

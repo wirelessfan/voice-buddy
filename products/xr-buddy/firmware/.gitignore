@@ -1,0 +1,8 @@
+network_local.h
+gcc/.build-*/
+gcc/*.axf
+gcc/*.bin
+gcc/*.map
+gcc/*.link.rsp
+gcc/.project.ld
+gcc/rom_symbol.ld

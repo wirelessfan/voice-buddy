@@ -18,6 +18,10 @@ typedef struct vb_net_ops {
     /* TCP 连接：connect 成功后由调用方持有返回的 conn，直到 close。 */
     int (*tcp_connect)(void *ctx, const char *host, uint16_t port,
                        uint32_t timeout_ms, vb_net_conn_t **out_conn);
+    /* Send all len bytes within the connection's configured I/O timeout.
+     * Returns VB_OK or a negative vb_status_t, never a partial byte count.
+     * On failure callers must close: an unspecified prefix may be on the wire.
+     */
     int (*tcp_send)(void *ctx, vb_net_conn_t *conn, const void *data, uint16_t len);
     /* recv 返回实际字节数或负值 vb_status_t；无数据且 timeout_ms>0 时等待。 */
     int (*tcp_recv)(void *ctx, vb_net_conn_t *conn, void *buf, uint16_t cap, uint32_t timeout_ms);

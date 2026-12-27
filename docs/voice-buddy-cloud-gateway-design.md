@@ -3,6 +3,7 @@
 > 版本 v1.3（2026-12-27）。本文是云端网关的整体设计：**P0 部分与已冻结的契约一致，只引用、不重定义**；P1–P3 是在它之上的演进设计。
 > v1.3 变更：P0 `/v1/audio`、百炼 ASR adapter、指标、G3/G5/G9 修复已在分支 `sw/vps-gateway-v1-audio` 实现，并用按量付费 Key 端到端实测 16 kHz / 8 kHz 两档（§1.1、附录 C）；G6（ADPCM 码流，高半字节在前）已回写 P0 协议 §2.1。
 > v1.2 变更：用按量付费通用 Key 实测打通 LLM、双工 TTS、流式 ASR、整段 ASR（§2）；端点统一为通用域名 `dashscope.aliyuncs.com`；模型 ID 换成带免费额度的 3.1 型号；`qwen-turbo` 已下架（G9）。
+> 合并补充：新增公共 C VAD/pipe/session 与 XR872 HW/QEMU 网络后端；C ADPCM 已对齐本协议高半字节优先。`X-VB-Sample-Count` 为向后兼容的严格计数扩展，结果文本各限制 384 UTF-8 字节。原有真实 ASR 和部署链路保留，公共 pipe/session 在 guest 的语音闭环仍待集成。
 > P0 规范来源（与本文冲突时以它们为准）：
 > - [`vps-audio-asr-requirements.md`](vps-audio-asr-requirements.md) — VPS 语音 ASR 需求与交接约定
 > - [`voice-buddy-p0-audio-protocol.md`](voice-buddy-p0-audio-protocol.md) — P0 音频协议

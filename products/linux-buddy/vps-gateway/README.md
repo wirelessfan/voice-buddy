@@ -31,6 +31,10 @@ Deploy the same route on TLS port 443 before production use.
 IMA, **high nibble first**, byte-for-byte equal to `audioop.lin2adpcm(pcm, 2, None)`)
 is defined in `docs/voice-buddy-p0-audio-protocol.md` §2.1; the device encoder must
 reproduce it, so run its output through the reference vectors listed there.
+New device encoders may also send `X-VB-Sample-Count`; when present the gateway
+strictly verifies encoded length and duration and removes odd-sample padding.
+Existing deployed P0 firmware without this extension keeps working. Answers and
+transcripts are UTF-8-safe and limited to 384 bytes for the shared C decoder.
 The P1+ target architecture (WebSocket streaming, TTS, agent, memory, model
 routing) is in `docs/voice-buddy-cloud-gateway-design.md`.
 

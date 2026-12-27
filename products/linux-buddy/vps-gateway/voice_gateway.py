@@ -380,6 +380,24 @@ class WsClient:
             self.sock = None
 
 
+def sample_duration_ms(sample_count, sample_rate):
+    return (sample_count * 1000 + sample_rate - 1) // sample_rate
+
+
+def decode_ima_adpcm(payload, sample_count):
+    """Strict counted view of the deployed high-nibble-first P0 decoder.
+
+    The optional sample count extends the deployed whole-byte envelope without
+    changing the existing uncounted firmware/ASR path. Odd padding is discarded.
+    """
+    if sample_count < 1 or len(payload) != (sample_count + 1) // 2:
+        raise ValueError("ADPCM byte count does not match sample count")
+    if sample_count & 1 and payload[-1] & 0x0F:
+        raise ValueError("nonzero ADPCM padding nibble")
+    pcm16, _ = ima_adpcm_decode(payload)
+    return list(struct.unpack("<%dh" % sample_count, pcm16[:sample_count * 2]))
+
+
 # --------------------------------------------------------------------------- ASR adapters
 def asr_mode():
     return os.environ.get("VB_ASR_MODE", "stub").strip().lower() or "stub"
@@ -501,7 +519,8 @@ def _event_error(event):
 def short_text(text):
     text = " ".join(str(text).split())
     limit = int(os.environ.get("VB_ANSWER_MAX_CHARS", "96"))
-    return text[:max(16, min(limit, 192))]
+    text = text[:max(16, min(limit, 192))]
+    return text.encode("utf-8")[:384].decode("utf-8", errors="ignore")
 
 
 def model_answer(question):
@@ -636,9 +655,19 @@ def handle_audio(handler):
             raise ApiError(400, "bad_audio_request", "audio payload is empty")
         if length > max_bytes:
             raise ApiError(413, "audio_too_large", "payload exceeds %d bytes for %s" % (max_bytes, profile))
-        expected = sample_rate * duration_ms // 2000   # 4-bit samples: rate * seconds / 2
-        if abs(length - expected) > max(256, expected // 4):
-            raise ApiError(400, "bad_audio_request", "Content-Length does not match X-VB-Duration-Ms")
+        sample_count = None
+        if headers.get("X-VB-Sample-Count") is not None:
+            sample_count = parse_int(headers.get("X-VB-Sample-Count"))
+            if (sample_count is None or sample_count < 1 or sample_count > sample_rate * 8 or
+                    length != (sample_count + 1) // 2 or
+                    duration_ms != sample_duration_ms(sample_count, sample_rate)):
+                raise ApiError(400, "bad_audio_request", "invalid X-VB-Sample-Count, length or duration")
+        else:
+            # Compatibility with deployed P0 firmware: whole-byte audio without
+            # the counted extension retains its original duration check.
+            expected = sample_rate * duration_ms // 2000
+            if abs(length - expected) > max(256, expected // 4):
+                raise ApiError(400, "bad_audio_request", "Content-Length does not match X-VB-Duration-Ms")
         if quota_exceeded(info["device_id"], duration_ms):
             raise ApiError(429, "quota_exceeded", "daily audio quota exceeded")
 
@@ -652,13 +681,18 @@ def handle_audio(handler):
             raise ApiError(400, "bad_audio_request", "audio payload was truncated")
 
         mark = time.time()
+        if sample_count is not None and sample_count & 1 and body[-1] & 0x0F:
+            raise ApiError(400, "bad_audio_request", "nonzero ADPCM padding nibble")
         pcm16, _ = ima_adpcm_decode(body)
+        if sample_count is not None:
+            pcm16 = pcm16[:sample_count * 2]
         timings["decode_ms"] = millis(time.time() - mark)
 
         mark = time.time()
         try:
             transcript, _, _ = transcribe(pcm16, sample_rate, 1, dict(info))
             transcript = clean_text(transcript, MAX_TRANSCRIPT)
+            transcript = transcript.encode("utf-8")[:384].decode("utf-8", errors="ignore")
             if not transcript:
                 raise AsrEmpty("empty transcript")
         except AsrTimeout as exc:

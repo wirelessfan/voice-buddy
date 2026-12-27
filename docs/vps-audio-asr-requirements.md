@@ -91,11 +91,15 @@ X-VB-Profile: standard
 X-VB-Sample-Rate: 16000
 X-VB-Channels: 1
 X-VB-Duration-Ms: 4200
+X-VB-Sample-Count: 67200
 
 <binary ADPCM payload>
 ```
 
-### 必须校验
+新设备应发送 `X-VB-Sample-Count`；存在时 payload 长度为 `ceil(sample_count / 2)`，时长
+必须精确等于 `ceil(sample_count * 1000 / sample_rate)`。旧版已部署 P0 固件缺少此头时
+保留原有校验；新旧请求均为高半字节优先。详细 nibble/状态/padding 约定见
+`voice-buddy-p0-audio-protocol.md` §2.1。
 
 - `Authorization`。未配置设备 token 时，生产服务不能默认为匿名访问。
 - `X-VB-Version == 1`。

@@ -5,11 +5,15 @@ on:
     paths:
       - "sdk/common/**"
       - "products/host-buddy/**"
+      - "products/linux-buddy/vps-gateway/**"
+      - "tests/fixtures/voice-p0/**"
       - ".github/workflows/sdk-common.yml"
   pull_request:
     paths:
       - "sdk/common/**"
       - "products/host-buddy/**"
+      - "products/linux-buddy/vps-gateway/**"
+      - "tests/fixtures/voice-p0/**"
       - ".github/workflows/sdk-common.yml"
 
 jobs:
@@ -19,6 +23,13 @@ jobs:
       - uses: actions/checkout@v4
       - name: sdk/common host tests
         run: make -C sdk/common test
+
+  gateway-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: VPS gateway protocol contract
+        run: python3 -m unittest discover -s products/linux-buddy/vps-gateway -p 'test_*.py'
 
   host-buddy:
     runs-on: ubuntu-latest

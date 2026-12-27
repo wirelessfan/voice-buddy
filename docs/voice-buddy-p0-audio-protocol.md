@@ -56,6 +56,15 @@ PCM16 编码，与 C 编码器的输出逐字节比较即可，不需要另写�
 的 `ima_adpcm_decode()`、`tests/test_gateway.py`）。半字节顺序写反时解码结果全是噪声
 （实测平均样本误差 16324，满幅 32767），所以设备编码器接入时必须先过这组向量。
 
+#### 精确样本数扩展（向后兼容）
+
+新设备上传 `X-VB-Sample-Count`，固定初始 predictor/index 均为 0，跨 PCM 帧保持
+状态、下一段重置。body 仍为上述**高半字节优先**码流，长度严格等于
+`ceil(sample_count / 2)`，时长严格等于 `ceil(sample_count * 1000 / sample_rate)`。
+样本数为 1..sample_rate*8；奇数样本的末字节低半字节补 0，不作为有效 PCM 输出。
+旧版已部署固件没有此头时，保留下面原有的长度/时长校验，不能擅自按相反 nibble
+顺序解码。共享 C/Python 的奇数向量为 `07 f7 f0` → `0, 11, -19, 44, -92`（5 样本）。
+
 ## 3. HTTP 请求
 
 请求体是 IMA ADPCM 数据。元数据使用 HTTP header，避免把二进制音频包进 JSON。
@@ -88,6 +97,9 @@ X-VB-Duration-Ms: 4200
 - `session_id` 长度与 `seq` 是否为非负整数：`X-VB-Device-Id`、`X-VB-Session-Id` 为 1–64 个 `[A-Za-z0-9._:-]`
 - 请求结束后 ADPCM 数据是否完整
 
+若存在 `X-VB-Sample-Count`，按 §2.1 扩展严格校验样本数、body 长度和时长，并在
+解码后裁掉奇数样本 padding；未携带时保持已部署 P0 请求的兼容行为。
+
 ## 4. HTTP 响应
 
 ASR 和模型都成功时返回
@@ -113,6 +125,9 @@ ASR 和模型都成功时返回
 | 413 | `audio_too_large` | 缩短片段或降低采样率 |
 | 502 | `asr_unavailable` / `model_unavailable` | 指数退避后重试一次 |
 | 429 | `quota_exceeded` | 延迟提示或回到 LISTEN |
+
+`transcript` 与 `answer` 均限制为 384 UTF-8 字节；安全截断不能切开多字节字符。
+设备完整 JSON 响应缓冲为 5000 字节，须计入字段、标识符和 JSON 转义开销。
 
 ## 5. 设备状态机
 

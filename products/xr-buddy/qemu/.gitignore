@@ -10,3 +10,11 @@ fw/gcc/rom_symbol.ld
 # Regression run outputs
 run/
 fw/gcc/vb_net_config.stamp
+
+# Isolated shared HW/QEMU network-port build
+fw/gcc/*.link.rsp
+fw/gcc/.build-*/
+fw/gcc/vb_network.axf
+fw/gcc/vb_network.bin
+fw/gcc/vb_network.map
+__pycache__/

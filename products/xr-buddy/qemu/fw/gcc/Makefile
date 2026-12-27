@@ -36,6 +36,7 @@
 # project local config
 # ----------------------------------------------------------------------------
 include localconfig.mk
+.DEFAULT_GOAL := all
 
 # parallel jobs for the SDK library build
 SDK_LIB_JOBS ?= 8
@@ -58,6 +59,9 @@ include $(ROOT_PATH)/gcc.mk
 # project name and project root path
 # ----------------------------------------------------------------------------
 PROJECT := vb_qemu
+ifeq ($(NETWORK_ONLY),y)
+PROJECT := vb_network
+endif
 PRJ_ROOT_PATH := $(abspath ..)
 
 # ----------------------------------------------------------------------------
@@ -88,12 +92,55 @@ DIRS += $(PRJ_BOARD)
 
 SRCS := $(basename $(foreach dir,$(DIRS),$(wildcard $(dir)/*.[csS])))
 
+VB_ROOT ?= $(abspath $(PRJ_ROOT_PATH)/../../../..)
+ifneq ($(NETWORK_ONLY),y)
+  # Preserve the shipped full peripheral/audio/voice P0 QEMU test path.
+else
+  include $(VB_ROOT)/products/xr-buddy/port/xr872_network.mk
+  SRCS := $(filter-out $(PRJ_ROOT_PATH)/main $(PRJ_ROOT_PATH)/qtest%,$(SRCS))
+  SRCS := $(filter-out $(PRJ_ROOT_PATH)/wific,$(SRCS))
+  SRCS := $(filter-out $(ROOT_PATH)/project/common/apps/%,$(SRCS))
+  SRCS := $(filter-out $(ROOT_PATH)/project/common/cmd/%,$(SRCS))
+  SRCS := $(filter-out $(ROOT_PATH)/project/common/framework/sc_assistant_port,$(SRCS))
+  SRCS += $(VB_ROOT)/products/xr-buddy/app/network_main
+endif
+
+# Use build-local object paths: the same SDK can be built by the Windows QEMU
+# kit CI and Linux/WSL port builds without clobbering vendor/source objects.
+ifeq ($(NETWORK_ONLY),y)
+VB_BUILD_DIR ?= .build-$(VB_NET_BACKEND)
+vb_object = $(VB_BUILD_DIR)/$(subst /,_,$(subst :,_,$(1))).o
+OBJS := $(foreach src,$(SRCS),$(call vb_object,$(src)))
+define vb_compile
+$(call vb_object,$(1)): $(firstword $(wildcard $(1).c $(1).S $(1).s))
+	@mkdir -p $$(dir $$@)
+	$$(Q)$$(CC) $$(CC_FLAGS) $$(CC_SYMBOLS) $(if $(filter $(ROOT_PATH)/% $(PRJ_BOARD)/%,$(1)),-Wno-error=format -Wno-error=unused-const-variable,) -std=gnu99 $$(INCLUDE_PATHS) -MMD -MP -o $$@ $$<
+endef
+$(foreach src,$(SRCS),$(eval $(call vb_compile,$(src))))
+else
 OBJS := $(addsuffix .o,$(SRCS))
+VB_NET_OBJ := $(filter %/qtest_net.o,$(OBJS))
+endif
 
 # ----------------------------------------------------------------------------
 # project make rules
 # ----------------------------------------------------------------------------
 include $(PRJ_MAKE_RULES)
+
+ifeq ($(NETWORK_ONLY),y)
+  ifneq ($(NETWORK_HOLD_MS),)
+    CC_SYMBOLS += -DVB_NETWORK_HOLD_MS=$(NETWORK_HOLD_MS)u
+  endif
+  # Use isolated SDK archives when building the port outside the vendor tree.
+  ifneq ($(VB_SDK_LIB_DIR),)
+    LIBRARY_PATHS := $(foreach dir,$(VB_SDK_LIB_DIR),-L$(dir)) $(LIBRARY_PATHS)
+  endif
+  $(PROJECT).$(ELF_EXT): $(OBJS)
+	$(Q)$(CC) -E -P -CC $(CC_SYMBOLS) -o $(PROJECT_LD) - < $(LINKER_SCRIPT)
+	$(Q)$(CC) -E -P -CC $(CC_SYMBOLS) -o rom_symbol.ld - < $(ROM_SYMBOL_FILE)
+	$(file >$(PROJECT).link.rsp,$(OBJS) $(LIBRARIES))
+	$(Q)$(CC) $(LD_FLAGS) -T$(PROJECT_LD) $(LIBRARY_PATHS) -o $@ @$(PROJECT).link.rsp
+endif
 
 # project.mk's "size" goal has no prerequisite, which breaks "make -j all"
 size: $(PROJECT).$(ELF_EXT)
@@ -104,13 +151,14 @@ size: $(PROJECT).$(ELF_EXT)
 # rebuilt exactly then. OBJS names the objects by their absolute path
 # (PRJ_ROOT_PATH); the rules sit below the include so that project.mk's "all"
 # stays the default goal.
-VB_NET_OBJ := $(filter %/qtest_net.o,$(OBJS))
+ifneq ($(NETWORK_ONLY),y)
 .PHONY: FORCE
 FORCE:
 vb_net_config.stamp: FORCE
 	@printf '%s|%s\n' '$(VB_NET_PORT)' '$(VB_NET_DEVICE_TOKEN)' > $@.tmp
 	@if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv -f $@.tmp $@; fi
 $(VB_NET_OBJ): vb_net_config.stamp
+endif
 
 # ----------------------------------------------------------------------------
 # SDK libraries with this project's options (the goals run in this order,
