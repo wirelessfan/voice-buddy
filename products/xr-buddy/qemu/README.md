@@ -129,6 +129,11 @@ VPS 的持续部署把固件回归作为第二类变更执行（见
 `products/xr-buddy/qemu/tools/pack_qemu_kit.sh`，VPS 上用
 `bash deploy/qemu-kit.sh <kit.tar.gz>` 或 `--release qemu-<sha>` 安装。
 
+已实测（2026-12-27）：`main` 上固件路径的提交触发 `xr-buddy-qemu.yml` 发布
+Release `qemu-<sha>`；VPS 定时器识别为 `firmware` 变更后用断点续传取回 6 MB 套件
+（该线路约 15–25 KB/s，分多轮完成），再在 `10.0.2.2:18082` 上用真实网关跑通
+`[qtest] net passed … irqs=51`，网关日志出现 `audio device=qemu-0001 … status=200`。
+
 脚本默认传入 `-accel tcg,tb-size=64`，避免 Windows 页面文件较小时 QEMU 尝试申请 1 GiB TCG code buffer。可以用 `QEMU_ACCEL_ARGS` 覆盖：
 
 ```bat
