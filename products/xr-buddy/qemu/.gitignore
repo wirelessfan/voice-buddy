@@ -9,3 +9,4 @@ fw/gcc/rom_symbol.ld
 
 # Regression run outputs
 run/
+fw/gcc/vb_net_config.stamp

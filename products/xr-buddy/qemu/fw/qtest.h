@@ -73,7 +73,7 @@ int vb_qtest_periph_run(void);
 /* qtest_periph2.c: SPI, PWM, I2S and SD/MMC checks */
 int vb_qtest_periph2_run(void);
 
-/* qtest_net.c: virtio-net + lwIP HTTP round trip, 0 on success */
+/* qtest_net.c: virtual WIFIC + lwIP round trips to the P0 gateway contract, 0 on success */
 int vb_qtest_net_run(void);
 
 int vb_qtest_run(void);
