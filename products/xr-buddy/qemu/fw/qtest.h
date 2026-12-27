@@ -29,6 +29,7 @@
 #define VB_QTEST_I2S_FAIL       (1u << 12)
 #define VB_QTEST_SD_FAIL        (1u << 14)
 #define VB_QTEST_NET_FAIL       (1u << 15)
+#define VB_QTEST_OSAL_FAIL      (1u << 16)
 
 /* stream format and tone shared by both checks */
 #define VB_QTEST_SAMPLE_RATE    16000u
@@ -75,6 +76,9 @@ int vb_qtest_periph2_run(void);
 
 /* qtest_net.c: virtual WIFIC + lwIP round trips to the P0 gateway contract, 0 on success */
 int vb_qtest_net_run(void);
+
+/* qtest_osal.c: XR872 OSAL port on real SDK FreeRTOS primitives, 0 on success */
+int vb_qtest_osal_run(void);
 
 int vb_qtest_run(void);
 

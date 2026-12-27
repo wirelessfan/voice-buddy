@@ -31,11 +31,14 @@ static void vb_qemu_exit(int code)
     __asm__ volatile("bkpt 0xab" : "+r"(r0) : "r"(r1) : "memory");
 }
 
+extern void vb_qtest_osal_setup(void);
+
 int main(void)
 {
     int rc;
 
     platform_init();
+    vb_qtest_osal_setup();
 
     rc = vb_qtest_run();
     printf("\nEXITCODE=%d\n", rc);

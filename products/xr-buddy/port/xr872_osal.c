@@ -1,149 +1,271 @@
-/* Shared real SDK OS adapter: QEMU also runs these FreeRTOS primitives. */
+/* Shared real SDK OS adapter: QEMU also runs these FreeRTOS primitives.
+ *
+ * The semantics, limits and handle rules are documented in xr872_osal.h; this
+ * file only maps them onto the vendor OS_* calls (kernel/os/os.h) and does not
+ * copy any FreeRTOS code.
+ */
 #include "xr872_osal.h"
 #include <string.h>
 
 enum { TASK = 1, MUTEX, SEM, QUEUE, TIMER };
+/* slot is the low 5 bits of a handle, generation the bits above it */
+#define SLOT_BITS 5
+#define SLOT_MASK (VB_XR872_OS_OBJECTS - 1)
+#define GEN_MASK  0x0F
+typedef char vb_osal_slots_power_of_two[((VB_XR872_OS_OBJECTS & (VB_XR872_OS_OBJECTS - 1)) == 0) ? 1 : -1];
+
 static uint32_t millis(void *ctx);
 
-static int reserve(vb_xr872_osal_t *c, uint8_t kind)
-{
-    int i;
-    OS_ThreadSuspendScheduler();
-    for (i = 0; i < VB_XR872_OS_OBJECTS; ++i)
-        if (!c->object[i].kind) { c->object[i].kind = kind; break; }
-    OS_ThreadResumeScheduler();
-    return i == VB_XR872_OS_OBJECTS ? VB_ERR_NO_MEM : i;
-}
+/* id -> object, only when the slot holds the expected kind and generation */
 static vb_xr872_os_object_t *get(void *ctx, int id, uint8_t kind)
 {
     vb_xr872_osal_t *c = ctx;
-    if (id < 0 || id >= VB_XR872_OS_OBJECTS || c->object[id].kind != kind)
+    vb_xr872_os_object_t *o;
+
+    if (c == NULL || id < 0) return NULL;
+    if (((unsigned)id & ~(unsigned)((GEN_MASK << SLOT_BITS) | SLOT_MASK)) != 0) return NULL;
+    o = &c->object[id & SLOT_MASK];
+    if (o->kind != kind || o->generation != (uint8_t)(((unsigned)id >> SLOT_BITS) & GEN_MASK))
         return NULL;
-    return &c->object[id];
+    return o;
 }
-static int created(vb_xr872_osal_t *c, int id, OS_Status rc)
+
+/* Take a free slot and advance its generation, so the handle differs from the
+ * one the slot had before. Must be called with the scheduler suspended. */
+static int reserve(vb_xr872_osal_t *c, uint8_t kind)
 {
-    if (rc == OS_OK) return id;
-    c->object[id].kind = 0;
+    int i;
+
+    for (i = 0; i < VB_XR872_OS_OBJECTS; ++i) {
+        vb_xr872_os_object_t *o = &c->object[i];
+        if (o->kind == 0) {
+            uint8_t generation = (uint8_t)((o->generation + 1u) & GEN_MASK);
+            if (generation == 0) generation = 1;
+            memset(o, 0, sizeof(*o));
+            o->generation = generation;
+            o->kind = kind;
+            return (int)(((unsigned)o->generation << SLOT_BITS) | (unsigned)i);
+        }
+    }
     return VB_ERR_NO_MEM;
 }
-static int status(OS_Status rc)
+
+static void release(vb_xr872_osal_t *c, int id)
 {
-    switch (rc) {
-    case OS_OK: return VB_OK;
-    case OS_E_TIMEOUT: return VB_ERR_TIMEOUT;
-    case OS_E_PARAM: return VB_ERR_INVALID_ARG;
-    case OS_E_NOMEM: return VB_ERR_NO_MEM;
-    case OS_E_ISR: return VB_ERR_STATE;
-    default: return VB_ERR_IO;
-    }
+    vb_xr872_os_object_t *o = &c->object[id & SLOT_MASK];
+    o->kind = 0;
+    o->timer_running = false;
 }
+
+/* OS_Status -> vb_status_t for calls that can time out or fail without a
+ * distinct timeout code (mutex lock and queue send/recv report OS_FAIL). */
+static int timed_status(OS_Status rc, uint32_t timeout_ms)
+{
+    if (rc == OS_OK) return VB_OK;
+    if (rc == OS_E_TIMEOUT)
+        return timeout_ms == 0 ? VB_ERR_BUSY : VB_ERR_TIMEOUT;
+    if (rc == OS_E_PARAM) return VB_ERR_INVALID_ARG;
+    if (rc == OS_E_NOMEM) return VB_ERR_NO_MEM;
+    if (rc == OS_E_ISR) return VB_ERR_STATE;
+    if (timeout_ms == OS_WAIT_FOREVER) return VB_ERR_IO;
+    return timeout_ms == 0 ? VB_ERR_BUSY : VB_ERR_TIMEOUT;
+}
+
 static int task_create(void *ctx, void (*fn)(void *), void *arg,
-                        const char *name, uint32_t stack, int priority)
+                       const char *name, uint32_t stack, int priority)
 {
     vb_xr872_osal_t *c = ctx;
+    vb_xr872_os_object_t *o;
     int id;
-    if (!fn || !stack) return VB_ERR_INVALID_ARG;
+    OS_Status rc;
+
+    /* FreeRTOS divides stack bytes by 4 and indexes its priority array with
+     * the value: reject a misaligned/short stack or an out-of-range priority
+     * instead of handing it to the kernel. */
+    if (c == NULL || fn == NULL || name == NULL || stack < VB_XR872_OS_MIN_STACK ||
+        (stack & 3u) != 0 || priority < 0 || priority > VB_XR872_OS_MAX_PRIO)
+        return VB_ERR_INVALID_ARG;
+    OS_ThreadSuspendScheduler();
     id = reserve(c, TASK);
-    if (id < 0) return id;
-    return created(c, id, OS_ThreadCreate(&c->object[id].value.task, name,
-                    fn, arg, (OS_Priority)priority, stack));
+    if (id >= 0) {
+        o = &c->object[id & SLOT_MASK];
+        rc = OS_ThreadCreate(&o->value.task, name, fn, arg, (OS_Priority)priority, stack);
+        if (rc != OS_OK) {
+            release(c, id);
+            id = rc == OS_E_NOMEM ? VB_ERR_NO_MEM : VB_ERR_IO;
+        }
+    }
+    OS_ThreadResumeScheduler();
+    return id;
 }
+
 static void task_delete(void *ctx, int id)
 {
+    vb_xr872_osal_t *o_ctx = ctx;
     vb_xr872_os_object_t *o = get(ctx, id, TASK);
     OS_Thread_t task;
-    if (!o) return;
+
+    if (o == NULL) return;
     task = o->value.task;
-    /* Clear before self-delete, which never returns. Caller prevents reuse
-     * races by stopping all users before deleting an object. */
-    o->kind = 0;
+    /* Release the slot before deleting: a self-delete never returns. */
+    release(o_ctx, id);
     OS_ThreadDelete(&task);
 }
+
 static int mutex_create(void *ctx)
 {
     vb_xr872_osal_t *c = ctx;
-    int id = reserve(c, MUTEX);
-    if (id < 0) return id;
-    return created(c, id, OS_MutexCreate(&c->object[id].value.mutex));
+    int id;
+    OS_Status rc;
+
+    if (c == NULL) return VB_ERR_INVALID_ARG;
+    OS_ThreadSuspendScheduler();
+    id = reserve(c, MUTEX);
+    if (id >= 0) {
+        rc = OS_MutexCreate(&c->object[id & SLOT_MASK].value.mutex);
+        if (rc != OS_OK) {
+            release(c, id);
+            id = VB_ERR_NO_MEM;
+        }
+    }
+    OS_ThreadResumeScheduler();
+    return id;
 }
+
 static int mutex_lock(void *ctx, int id, uint32_t ms)
 {
     vb_xr872_os_object_t *o = get(ctx, id, MUTEX);
-    return o ? status(OS_MutexLock(&o->value.mutex, ms)) : VB_ERR_INVALID_ARG;
+    return o ? timed_status(OS_MutexLock(&o->value.mutex, ms), ms) : VB_ERR_INVALID_ARG;
 }
+
 static void mutex_unlock(void *ctx, int id)
 {
     vb_xr872_os_object_t *o = get(ctx, id, MUTEX);
-    if (o) OS_MutexUnlock(&o->value.mutex);
+    if (o) (void)OS_MutexUnlock(&o->value.mutex);
 }
+
 static void mutex_delete(void *ctx, int id)
 {
     vb_xr872_os_object_t *o = get(ctx, id, MUTEX);
-    if (o && OS_MutexDelete(&o->value.mutex) == OS_OK) o->kind = 0;
+    if (o && OS_MutexDelete(&o->value.mutex) == OS_OK) release(ctx, id);
 }
+
 static int sem_create(void *ctx, uint32_t max, uint32_t initial)
 {
     vb_xr872_osal_t *c = ctx;
     int id;
-    if (!max || initial > max) return VB_ERR_INVALID_ARG;
+    OS_Status rc;
+
+    if (c == NULL || !max || initial > max) return VB_ERR_INVALID_ARG;
+    OS_ThreadSuspendScheduler();
     id = reserve(c, SEM);
-    if (id < 0) return id;
-    return created(c, id, OS_SemaphoreCreate(&c->object[id].value.sem, initial, max));
+    if (id >= 0) {
+        rc = OS_SemaphoreCreate(&c->object[id & SLOT_MASK].value.sem, initial, max);
+        if (rc != OS_OK) {
+            release(c, id);
+            id = VB_ERR_NO_MEM;
+        }
+    }
+    OS_ThreadResumeScheduler();
+    return id;
 }
+
 static int sem_post(void *ctx, int id)
 {
     vb_xr872_os_object_t *o = get(ctx, id, SEM);
-    return !o ? VB_ERR_INVALID_ARG :
-        (OS_SemaphoreRelease(&o->value.sem) == OS_OK ? VB_OK : VB_ERR_BUSY);
+    if (o == NULL) return VB_ERR_INVALID_ARG;
+    /* OS_SemaphoreRelease takes the FromISR path by itself when called in an
+     * ISR; a full counting semaphore fails and is reported as busy. */
+    return OS_SemaphoreRelease(&o->value.sem) == OS_OK ? VB_OK : VB_ERR_BUSY;
 }
+
 static int sem_wait(void *ctx, int id, uint32_t ms)
 {
     vb_xr872_os_object_t *o = get(ctx, id, SEM);
-    return o ? status(OS_SemaphoreWait(&o->value.sem, ms)) : VB_ERR_INVALID_ARG;
+    return o ? timed_status(OS_SemaphoreWait(&o->value.sem, ms), ms) : VB_ERR_INVALID_ARG;
 }
+
 static void sem_delete(void *ctx, int id)
 {
     vb_xr872_os_object_t *o = get(ctx, id, SEM);
-    if (o && OS_SemaphoreDelete(&o->value.sem) == OS_OK) o->kind = 0;
+    if (o && OS_SemaphoreDelete(&o->value.sem) == OS_OK) release(ctx, id);
 }
+
 static int queue_create(void *ctx, uint32_t item, uint32_t depth)
 {
     vb_xr872_osal_t *c = ctx;
+    vb_xr872_os_object_t *o;
     int id;
-    if (!item || !depth) return VB_ERR_INVALID_ARG;
+    OS_Status rc;
+
+    if (c == NULL || !item || !depth || item > VB_XR872_OS_QUEUE_ITEM_MAX)
+        return VB_ERR_INVALID_ARG;
+    OS_ThreadSuspendScheduler();
     id = reserve(c, QUEUE);
-    if (id < 0) return id;
-    return created(c, id, OS_QueueCreate(&c->object[id].value.queue, depth, item));
+    if (id >= 0) {
+        o = &c->object[id & SLOT_MASK];
+        o->item_size = item;
+        o->queue_depth = depth;
+        rc = OS_QueueCreate(&o->value.queue, depth, item);
+        if (rc != OS_OK) {
+            release(c, id);
+            id = VB_ERR_NO_MEM;
+        }
+    }
+    OS_ThreadResumeScheduler();
+    return id;
 }
+
 static int queue_send(void *ctx, int id, const void *item, uint32_t ms)
 {
     vb_xr872_os_object_t *o = get(ctx, id, QUEUE);
-    return o ? status(OS_QueueSend(&o->value.queue, item, ms)) : VB_ERR_INVALID_ARG;
+    return o ? timed_status(OS_QueueSend(&o->value.queue, item, ms), ms) : VB_ERR_INVALID_ARG;
 }
+
 static int queue_recv(void *ctx, int id, void *item, uint32_t ms)
 {
     vb_xr872_os_object_t *o = get(ctx, id, QUEUE);
-    return o ? status(OS_QueueReceive(&o->value.queue, item, ms)) : VB_ERR_INVALID_ARG;
+    return o ? timed_status(OS_QueueReceive(&o->value.queue, item, ms), ms) : VB_ERR_INVALID_ARG;
 }
+
 static void queue_delete(void *ctx, int id)
 {
+    vb_xr872_osal_t *c = ctx;
     vb_xr872_os_object_t *o = get(ctx, id, QUEUE);
-    if (o && OS_QueueDelete(&o->value.queue) == OS_OK) o->kind = 0;
+    uint8_t scratch[VB_XR872_OS_QUEUE_ITEM_MAX];
+    unsigned drained = 0;
+    OS_Status rc;
+
+    if (o == NULL) return;
+    /* The SDK refuses to delete a non-empty queue; items still queued are
+     * discarded so the delete always succeeds once no user is left. */
+    while (drained < o->queue_depth &&
+           OS_QueueReceive(&o->value.queue, scratch, 0) == OS_OK)
+        drained++;
+    rc = OS_QueueDelete(&o->value.queue);
+    if (rc == OS_OK) release(c, id);
 }
+
 static int timer_create(void *ctx, uint32_t period, void (*fn)(void *), void *arg)
 {
     vb_xr872_osal_t *c = ctx;
+    vb_xr872_os_object_t *o;
     int id;
-    if (!period || period > 0x7fffffffu || !fn) return VB_ERR_INVALID_ARG;
+
+    if (c == NULL || !period || period > 0x7fffffffu || !fn) return VB_ERR_INVALID_ARG;
+    OS_ThreadSuspendScheduler();
     id = reserve(c, TIMER);
-    if (id < 0) return id;
-    c->object[id].timer_cb = fn;
-    c->object[id].timer_arg = arg;
-    c->object[id].timer_period = period;
-    c->object[id].timer_running = false;
+    if (id >= 0) {
+        o = &c->object[id & SLOT_MASK];
+        o->timer_cb = fn;
+        o->timer_arg = arg;
+        o->timer_period = period;
+        o->timer_running = false;
+    }
+    OS_ThreadResumeScheduler();
     return id;
 }
+
 static int timer_start(void *ctx, int id)
 {
     vb_xr872_os_object_t *o = get(ctx, id, TIMER);
@@ -152,47 +274,104 @@ static int timer_start(void *ctx, int id)
     o->timer_running = true;
     return VB_OK;
 }
+
 static void timer_stop(void *ctx, int id)
 {
     vb_xr872_os_object_t *o = get(ctx, id, TIMER);
-    if (o) {
-        o->timer_running = false;
-    }
+    if (o) o->timer_running = false;
 }
+
 static void timer_delete(void *ctx, int id)
 {
     vb_xr872_os_object_t *o = get(ctx, id, TIMER);
-    if (o) {
-        o->timer_running = false;
-        o->kind = 0;
-    }
+    if (o) release(ctx, id);
 }
+
 static uint32_t millis(void *ctx)
 {
     (void)ctx;
+    /* OS_GetTicks is a 32-bit tick count; convert through 64 bits so the
+     * scaling cannot wrap early. The result wraps after 2^32 ms (49.7 days);
+     * all deadline math uses the signed difference form so the wrap is handled. */
     return (uint32_t)((uint64_t)OS_GetTicks() * 1000u / OS_TickRateHz);
 }
-static void sleep_ms(void *ctx, uint32_t ms) { (void)ctx; OS_MSleep(ms); }
-/* This ROM/newlib heap does not export xPortGetFreeHeapSize. Zero explicitly
+
+static void sleep_ms(void *ctx, uint32_t ms)
+{
+    (void)ctx;
+    OS_MSleep(ms);
+}
+
+/* This ROM/newlib heap does not export a free-size query. Zero explicitly
  * means unsupported under vb_osal; never report a guessed free-RAM figure. */
-static size_t heap_free(void *ctx) { (void)ctx; return 0; }
-void vb_xr872_osal_init(vb_xr872_osal_t *ctx) { memset(ctx, 0, sizeof(*ctx)); }
+static size_t heap_free(void *ctx)
+{
+    (void)ctx;
+    return 0;
+}
+
+void vb_xr872_osal_init(vb_xr872_osal_t *ctx)
+{
+    memset(ctx, 0, sizeof(*ctx));
+}
+
 void vb_xr872_osal_poll(vb_xr872_osal_t *ctx)
 {
     int i;
+    uint32_t time;
+
+    if (ctx == NULL) return;
+    time = millis(ctx);
     for (i = 0; i < VB_XR872_OS_OBJECTS; ++i) {
         vb_xr872_os_object_t *o = &ctx->object[i];
-        uint32_t time = millis(ctx);
-        if (o->kind == TIMER && o->timer_running &&
-            (int32_t)(time - o->timer_deadline) >= 0) {
-            uint32_t periods = (time - o->timer_deadline) / o->timer_period + 1u;
-            void (*cb)(void *) = o->timer_cb;
-            void *arg = o->timer_arg;
+        void (*cb)(void *);
+        void *arg;
+
+        if (o->kind != TIMER || !o->timer_running) continue;
+        if ((int32_t)(time - o->timer_deadline) < 0) continue;
+        /* Advance by whole periods to the first deadline after `time` so the
+         * phase is kept; missed periods coalesce into this one callback. */
+        {
+            uint32_t late = time - o->timer_deadline;
+            uint32_t periods = late / o->timer_period + 1u;
             o->timer_deadline += periods * o->timer_period;
-            cb(arg);
+        }
+        cb = o->timer_cb;
+        arg = o->timer_arg;
+        /* The callback may stop or delete this timer (or another slot, or
+         * create a new one): the deadline was updated first and nothing below
+         * touches o again; a deleted slot has kind 0 and is skipped later. */
+        cb(arg);
+    }
+}
+
+void vb_xr872_osal_stats(const vb_xr872_osal_t *ctx, vb_xr872_osal_stats_t *stats)
+{
+    int i;
+
+    if (stats == NULL) return;
+    memset(stats, 0, sizeof(*stats));
+    if (ctx == NULL) return;
+    for (i = 0; i < VB_XR872_OS_OBJECTS; ++i) {
+        switch (ctx->object[i].kind) {
+        case TASK: stats->tasks++; break;
+        case MUTEX: stats->mutexes++; break;
+        case SEM: stats->sems++; break;
+        case QUEUE: stats->queues++; break;
+        case TIMER: stats->timers++; break;
+        default: break;
         }
     }
 }
+
+uint32_t vb_xr872_osal_task_stack_min_free(const vb_xr872_osal_t *ctx, int task_id)
+{
+    vb_xr872_os_object_t *o = get((void *)ctx, task_id, TASK);
+
+    if (o == NULL) return 0;
+    return OS_ThreadGetStackMinFreeSize(&o->value.task);
+}
+
 const vb_osal_ops_t *vb_xr872_osal_ops(void)
 {
     static const vb_osal_ops_t ops = {

@@ -95,6 +95,11 @@ SRCS := $(basename $(foreach dir,$(DIRS),$(wildcard $(dir)/*.[csS])))
 VB_ROOT ?= $(abspath $(PRJ_ROOT_PATH)/../../../..)
 ifneq ($(NETWORK_ONLY),y)
   # Preserve the shipped full peripheral/audio/voice P0 QEMU test path.
+  # The OSAL self-test (qtest_osal.c) links the real XR872 OSAL port
+  # (port/xr872_osal.c) on top of the SDK FreeRTOS primitives.
+  INCLUDE_PATHS += -I$(VB_ROOT)/products/xr-buddy/port -I$(VB_ROOT)/products/xr-buddy/config
+  INCLUDE_PATHS += -I$(VB_ROOT)/sdk/common/include
+  SRCS += $(VB_ROOT)/products/xr-buddy/port/xr872_osal
 else
   include $(VB_ROOT)/products/xr-buddy/port/xr872_network.mk
   SRCS := $(filter-out $(PRJ_ROOT_PATH)/main $(PRJ_ROOT_PATH)/qtest%,$(SRCS))
