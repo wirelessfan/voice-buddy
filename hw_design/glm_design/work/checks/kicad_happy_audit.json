@@ -1,0 +1,47 @@
+{
+  "available": true,
+  "scripts_dir": "E:\\code\\aec\\voice-buddy\\hw_design\\skills\\community\\kicad-happy\\skills\\kicad\\scripts",
+  "runs": {
+    "analyze_schematic": {
+      "exit_code": 0,
+      "output_file": "E:\\code\\aec\\voice-buddy\\hw_design\\glm_design\\work\\checks\\kh_schematic.json",
+      "summary": {
+        "total_findings": 52,
+        "by_severity": {
+          "error": 2,
+          "warning": 5,
+          "info": 45
+        }
+      },
+      "finding_count": 52,
+      "by_severity": {
+        "info": 45,
+        "error": 2,
+        "warning": 5
+      }
+    },
+    "analyze_pcb": {
+      "exit_code": 0,
+      "output_file": "E:\\code\\aec\\voice-buddy\\hw_design\\glm_design\\work\\checks\\kh_pcb.json",
+      "summary": {
+        "total_findings": 71,
+        "by_severity": {
+          "error": 0,
+          "warning": 21,
+          "info": 50
+        }
+      },
+      "finding_count": 71,
+      "by_severity": {
+        "warning": 21,
+        "info": 50
+      }
+    },
+    "cross_verify": {
+      "exit_code": 2,
+      "output_file": "E:\\code\\aec\\voice-buddy\\hw_design\\glm_design\\work\\checks\\kh_cross_verify.json",
+      "stdout_head": "",
+      "stderr_head": "usage: cross_verify.py [-h] --schematic SCHEMATIC --pcb PCB\n                       [--thermal THERMAL] [--output OUTPUT]\ncross_verify.py: error: the following arguments are required: --schematic/-s, --pcb/-p\n"
+    }
+  }
+}

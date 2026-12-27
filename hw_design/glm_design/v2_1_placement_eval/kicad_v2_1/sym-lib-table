@@ -1,0 +1,4 @@
+(sym_lib_table
+  (version 7)
+  (lib (name "glm_xr872")(type "KiCad")(uri "${KIPRJMOD}/libs/glm_xr872.kicad_sym")(options "")(descr "Custom XR872AT EVT V2 symbols"))
+)

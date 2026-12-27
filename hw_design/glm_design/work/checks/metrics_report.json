@@ -1,0 +1,388 @@
+{
+  "passed": true,
+  "board_mm": {
+    "width": 75.15,
+    "height": 55.15,
+    "target": "75.0 x 55.0"
+  },
+  "footprint_count": 97,
+  "via_count": 186,
+  "track_count": 1345,
+  "bom_line_items": 43,
+  "bom_missing_lcsc": [],
+  "p0_01_epad": {
+    "passed": true,
+    "perimeter_pads": 52,
+    "epad_size_mm": [
+      4.5,
+      4.5
+    ],
+    "thermal_via_count": 16,
+    "via_drills_mm": [
+      0.2
+    ]
+  },
+  "p0_02_power": {
+    "passed": true,
+    "VBAT_IN": {
+      "segments": 33,
+      "layers": [
+        "F.Cu"
+      ],
+      "widths_mm": [
+        0.55,
+        0.6
+      ],
+      "max_width_mm": 0.6,
+      "total_len_mm": 27.35
+    },
+    "VBAT": {
+      "segments": 61,
+      "layers": [
+        "B.Cu",
+        "F.Cu"
+      ],
+      "widths_mm": [
+        0.16,
+        0.45,
+        0.55,
+        0.6
+      ],
+      "max_width_mm": 0.6,
+      "total_len_mm": 82.111
+    },
+    "VBAT_PA": {
+      "segments": 10,
+      "layers": [
+        "F.Cu"
+      ],
+      "widths_mm": [
+        0.25,
+        0.55
+      ],
+      "max_width_mm": 0.55,
+      "total_len_mm": 11.457
+    },
+    "VDDIO_3V3": {
+      "segments": 181,
+      "layers": [
+        "B.Cu",
+        "F.Cu"
+      ],
+      "widths_mm": [
+        0.15,
+        0.16,
+        0.22,
+        0.25,
+        0.42
+      ],
+      "max_width_mm": 0.42,
+      "total_len_mm": 201.537
+    },
+    "VDD_ANA_1V8": {
+      "segments": 40,
+      "layers": [
+        "B.Cu",
+        "F.Cu"
+      ],
+      "widths_mm": [
+        0.15,
+        0.16,
+        0.22,
+        0.25,
+        0.42
+      ],
+      "max_width_mm": 0.42,
+      "total_len_mm": 45.308
+    },
+    "VDD_DIG_1V1": {
+      "segments": 27,
+      "layers": [
+        "B.Cu",
+        "F.Cu"
+      ],
+      "widths_mm": [
+        0.15,
+        0.22,
+        0.25
+      ],
+      "max_width_mm": 0.25,
+      "total_len_mm": 28.057
+    },
+    "AVDD_2V8": {
+      "segments": 36,
+      "layers": [
+        "B.Cu",
+        "F.Cu"
+      ],
+      "widths_mm": [
+        0.16,
+        0.28,
+        0.3,
+        0.35
+      ],
+      "max_width_mm": 0.35,
+      "total_len_mm": 32.123
+    },
+    "L3_VBAT_zones": 1,
+    "test_points": [
+      "TP1",
+      "TP10",
+      "TP11",
+      "TP12",
+      "TP2",
+      "TP3",
+      "TP4",
+      "TP5",
+      "TP6",
+      "TP7",
+      "TP8",
+      "TP9"
+    ]
+  },
+  "p0_03_l2_gnd_and_xtal": {
+    "passed": true,
+    "L2_signal_tracks": 0,
+    "L3_signal_tracks": 0,
+    "L2_GND_zones": 1,
+    "L2_AGND_zones": 1,
+    "XTAL1": {
+      "segments": 7,
+      "layers": [
+        "F.Cu"
+      ],
+      "widths_mm": [
+        0.15,
+        0.16
+      ],
+      "max_width_mm": 0.16,
+      "total_len_mm": 10.77
+    },
+    "XTAL2": {
+      "segments": 5,
+      "layers": [
+        "F.Cu"
+      ],
+      "widths_mm": [
+        0.15,
+        0.16
+      ],
+      "max_width_mm": 0.16,
+      "total_len_mm": 13.418
+    },
+    "xtal_total_len_mm": 24.19,
+    "xtal_note": "Both XTAL1/XTAL2 100% F.Cu over solid L2 GND; U1<->Y1 direct trace ~14.3 mm + load-cap stubs (C12/C13 DNP 10pF) = 24.2 mm; verify startup & SDD trim on EVT sample."
+  },
+  "p0_04_audio_and_aec": {
+    "passed": true,
+    "all_mic_linein_aec_top_only": true,
+    "C25_pin2_gnd": "GND",
+    "C26_pin2_gnd": "GND",
+    "all_9_agnd_returns_verified": true,
+    "R19_C29_differential_verified": true,
+    "SPK_P": {
+      "segments": 29,
+      "layers": [
+        "F.Cu"
+      ],
+      "widths_mm": [
+        0.25,
+        0.3,
+        0.45
+      ],
+      "max_width_mm": 0.45,
+      "total_len_mm": 32.311
+    },
+    "SPK_N": {
+      "segments": 26,
+      "layers": [
+        "B.Cu",
+        "F.Cu"
+      ],
+      "widths_mm": [
+        0.25,
+        0.3,
+        0.45
+      ],
+      "max_width_mm": 0.45,
+      "total_len_mm": 23.899
+    },
+    "audio_nets": {
+      "MIC_P": {
+        "segments": 4,
+        "layers": [
+          "F.Cu"
+        ],
+        "widths_mm": [
+          0.16
+        ],
+        "max_width_mm": 0.16,
+        "total_len_mm": 10.576
+      },
+      "MIC_N": {
+        "segments": 5,
+        "layers": [
+          "F.Cu"
+        ],
+        "widths_mm": [
+          0.16
+        ],
+        "max_width_mm": 0.16,
+        "total_len_mm": 17.517
+      },
+      "/03_Audio_PA_AEC_LPF/AEC_AC_P": {
+        "segments": 4,
+        "layers": [
+          "F.Cu"
+        ],
+        "widths_mm": [
+          0.15,
+          0.16
+        ],
+        "max_width_mm": 0.16,
+        "total_len_mm": 4.596
+      },
+      "/03_Audio_PA_AEC_LPF/AEC_AC_N": {
+        "segments": 4,
+        "layers": [
+          "F.Cu"
+        ],
+        "widths_mm": [
+          0.15,
+          0.16
+        ],
+        "max_width_mm": 0.16,
+        "total_len_mm": 4.596
+      },
+      "/03_Audio_PA_AEC_LPF/AEC_MID_P": {
+        "segments": 3,
+        "layers": [
+          "F.Cu"
+        ],
+        "widths_mm": [
+          0.18
+        ],
+        "max_width_mm": 0.18,
+        "total_len_mm": 2.694
+      },
+      "/03_Audio_PA_AEC_LPF/AEC_MID_N": {
+        "segments": 2,
+        "layers": [
+          "F.Cu"
+        ],
+        "widths_mm": [
+          0.18
+        ],
+        "max_width_mm": 0.18,
+        "total_len_mm": 1.21
+      },
+      "/03_Audio_PA_AEC_LPF/AEC_STG1_P": {
+        "segments": 6,
+        "layers": [
+          "F.Cu"
+        ],
+        "widths_mm": [
+          0.18
+        ],
+        "max_width_mm": 0.18,
+        "total_len_mm": 7.93
+      },
+      "/03_Audio_PA_AEC_LPF/AEC_STG1_N": {
+        "segments": 6,
+        "layers": [
+          "F.Cu"
+        ],
+        "widths_mm": [
+          0.18
+        ],
+        "max_width_mm": 0.18,
+        "total_len_mm": 7.93
+      },
+      "/03_Audio_PA_AEC_LPF/AEC_FILT_P": {
+        "segments": 9,
+        "layers": [
+          "F.Cu"
+        ],
+        "widths_mm": [
+          0.16
+        ],
+        "max_width_mm": 0.16,
+        "total_len_mm": 16.74
+      },
+      "/03_Audio_PA_AEC_LPF/AEC_FILT_N": {
+        "segments": 9,
+        "layers": [
+          "F.Cu"
+        ],
+        "widths_mm": [
+          0.16
+        ],
+        "max_width_mm": 0.16,
+        "total_len_mm": 16.74
+      },
+      "LINE_PHYS21": {
+        "segments": 8,
+        "layers": [
+          "B.Cu",
+          "F.Cu"
+        ],
+        "widths_mm": [
+          0.15,
+          0.16
+        ],
+        "max_width_mm": 0.16,
+        "total_len_mm": 17.666
+      },
+      "LINE_PHYS22": {
+        "segments": 8,
+        "layers": [
+          "B.Cu",
+          "F.Cu"
+        ],
+        "widths_mm": [
+          0.15,
+          0.16
+        ],
+        "max_width_mm": 0.16,
+        "total_len_mm": 19.018
+      }
+    }
+  },
+  "p0_05_rf_and_stackup": {
+    "passed": true,
+    "has_jlc04161h_3313_stackup": true,
+    "L3_rf_keepout_zones": 1,
+    "RF_SOC": {
+      "segments": 5,
+      "layers": [
+        "F.Cu"
+      ],
+      "widths_mm": [
+        0.2
+      ],
+      "max_width_mm": 0.2,
+      "total_len_mm": 8.893
+    },
+    "RF_PORT": {
+      "segments": 6,
+      "layers": [
+        "F.Cu"
+      ],
+      "widths_mm": [
+        0.2
+      ],
+      "max_width_mm": 0.2,
+      "total_len_mm": 9.392
+    },
+    "eq_note": "Exact 50-ohm CPWG trace width and annular ring require JLCPCB fab EQ confirmation before fabrication."
+  },
+  "p1_closures": {
+    "passed": true,
+    "U1_pin27_PA23": "TEST_PD",
+    "U1_pin43_PA15": "AMP_EN",
+    "U1_pin3_PB00": "UART0_TX_SWDIO",
+    "U1_pin4_PB01": "UART0_RX_SWCLK",
+    "U1_to_U2_flash_center_mm": 15.69,
+    "U2_to_J2_boot_center_mm": 14.01
+  }
+}

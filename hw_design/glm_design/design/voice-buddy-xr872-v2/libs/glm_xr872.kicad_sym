@@ -1,0 +1,316 @@
+(kicad_symbol_lib
+	(version 20241209)
+	(generator "glm_design")
+	(generator_version "10.0")
+	(symbol "XR872AT"
+		(pin_names (offset 1.016))
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(property "Reference" "U" (at -20.32 38.1 0) (effects (font (size 1.27 1.27)) (justify left)))
+		(property "Value" "XR872AT" (at 20.32 38.1 0) (effects (font (size 1.27 1.27)) (justify right)))
+		(property "Footprint" "glm_xr872:XR872AT_QFN-52-1EP_6x6mm_P0.4mm_EP4.5x4.5mm" (at 0 -50.8 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Datasheet" "XR872_Datasheet.pdf" (at 0 -53.34 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Description" "Xradio XR872AT WiFi+Audio SoC, QFN52+EPAD" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(symbol "XR872AT_0_1"
+			(rectangle (start -20.32 35.56) (end 20.32 -50.8) (stroke (width 0.254) (type default)) (fill (type background)))
+		)
+		(symbol "XR872AT_1_1"
+			(pin power_in line (at -25.4 33.02 0) (length 5.08) (name "VBAT" (effects (font (size 1.143 1.143)))) (number "51" (effects (font (size 1.143 1.143)))))
+			(pin power_out line (at -25.4 30.48 0) (length 5.08) (name "VDD_EXT" (effects (font (size 1.143 1.143)))) (number "49" (effects (font (size 1.143 1.143)))))
+			(pin power_in line (at -25.4 27.94 0) (length 5.08) (name "VDD_IO" (effects (font (size 1.143 1.143)))) (number "36" (effects (font (size 1.143 1.143)))))
+			(pin power_out line (at -25.4 25.4 0) (length 5.08) (name "VDD_ANA" (effects (font (size 1.143 1.143)))) (number "50" (effects (font (size 1.143 1.143)))))
+			(pin power_in line (at -25.4 22.86 0) (length 5.08) (name "VDD_PSM" (effects (font (size 1.143 1.143)))) (number "37" (effects (font (size 1.143 1.143)))))
+			(pin power_out line (at -25.4 20.32 0) (length 5.08) (name "VDD_DIG" (effects (font (size 1.143 1.143)))) (number "48" (effects (font (size 1.143 1.143)))))
+			(pin input line (at -25.4 17.78 0) (length 5.08) (name "CHIP_PWD" (effects (font (size 1.143 1.143)))) (number "47" (effects (font (size 1.143 1.143)))))
+			(pin passive line (at -25.4 15.24 0) (length 5.08) (name "ANT" (effects (font (size 1.143 1.143)))) (number "52" (effects (font (size 1.143 1.143)))))
+			(pin passive line (at -25.4 12.7 0) (length 5.08) (name "HXTAL1" (effects (font (size 1.143 1.143)))) (number "2" (effects (font (size 1.143 1.143)))))
+			(pin passive line (at -25.4 10.16 0) (length 5.08) (name "HXTAL2" (effects (font (size 1.143 1.143)))) (number "1" (effects (font (size 1.143 1.143)))))
+			(pin bidirectional line (at -25.4 7.62 0) (length 5.08) (name "PB04/IO0" (effects (font (size 1.143 1.143)))) (number "9" (effects (font (size 1.143 1.143)))))
+			(pin bidirectional line (at -25.4 5.08 0) (length 5.08) (name "PB05/IO1" (effects (font (size 1.143 1.143)))) (number "12" (effects (font (size 1.143 1.143)))))
+			(pin bidirectional line (at -25.4 2.54 0) (length 5.08) (name "PB02/IO2/BOOT2" (effects (font (size 1.143 1.143)))) (number "13" (effects (font (size 1.143 1.143)))))
+			(pin bidirectional line (at -25.4 0.0 0) (length 5.08) (name "PB03/IO3/BOOT3" (effects (font (size 1.143 1.143)))) (number "11" (effects (font (size 1.143 1.143)))))
+			(pin bidirectional line (at -25.4 -2.54 0) (length 5.08) (name "PB06/CS0" (effects (font (size 1.143 1.143)))) (number "14" (effects (font (size 1.143 1.143)))))
+			(pin bidirectional line (at -25.4 -5.08 0) (length 5.08) (name "PB07/CLK" (effects (font (size 1.143 1.143)))) (number "10" (effects (font (size 1.143 1.143)))))
+			(pin bidirectional line (at -25.4 -7.62 0) (length 5.08) (name "PB00/TX0/SWDIO" (effects (font (size 1.143 1.143)))) (number "3" (effects (font (size 1.143 1.143)))))
+			(pin bidirectional line (at -25.4 -10.16 0) (length 5.08) (name "PB01/RX0/SWCLK" (effects (font (size 1.143 1.143)))) (number "4" (effects (font (size 1.143 1.143)))))
+			(pin power_in line (at -25.4 -12.7 0) (length 5.08) (name "EPAD" (effects (font (size 1.143 1.143)))) (number "53" (effects (font (size 1.143 1.143)))))
+			(pin power_out line (at 25.4 33.02 180) (length 5.08) (name "AVDD" (effects (font (size 1.143 1.143)))) (number "26" (effects (font (size 1.143 1.143)))))
+			(pin input line (at 25.4 30.48 180) (length 5.08) (name "MICP" (effects (font (size 1.143 1.143)))) (number "25" (effects (font (size 1.143 1.143)))))
+			(pin input line (at 25.4 27.94 180) (length 5.08) (name "MICN" (effects (font (size 1.143 1.143)))) (number "24" (effects (font (size 1.143 1.143)))))
+			(pin power_in line (at 25.4 25.4 180) (length 5.08) (name "AGND" (effects (font (size 1.143 1.143)))) (number "23" (effects (font (size 1.143 1.143)))))
+			(pin input line (at 25.4 22.86 180) (length 5.08) (name "LINEP" (effects (font (size 1.143 1.143)))) (number "22" (effects (font (size 1.143 1.143)))))
+			(pin input line (at 25.4 20.32 180) (length 5.08) (name "LINEN" (effects (font (size 1.143 1.143)))) (number "21" (effects (font (size 1.143 1.143)))))
+			(pin passive line (at 25.4 17.78 180) (length 5.08) (name "VRA1" (effects (font (size 1.143 1.143)))) (number "20" (effects (font (size 1.143 1.143)))))
+			(pin passive line (at 25.4 15.24 180) (length 5.08) (name "VRA2" (effects (font (size 1.143 1.143)))) (number "19" (effects (font (size 1.143 1.143)))))
+			(pin output line (at 25.4 12.7 180) (length 5.08) (name "LOUTP" (effects (font (size 1.143 1.143)))) (number "18" (effects (font (size 1.143 1.143)))))
+			(pin input line (at 25.4 10.16 180) (length 5.08) (name "PA23/TEST_PD" (effects (font (size 1.143 1.143)))) (number "27" (effects (font (size 1.143 1.143)))))
+			(pin output line (at 25.4 7.62 180) (length 5.08) (name "PA15/AMP_EN" (effects (font (size 1.143 1.143)))) (number "43" (effects (font (size 1.143 1.143)))))
+			(pin bidirectional line (at 25.4 5.08 180) (length 5.08) (name "PA00/TALK_N" (effects (font (size 1.143 1.143)))) (number "5" (effects (font (size 1.143 1.143)))))
+			(pin bidirectional line (at 25.4 2.54 180) (length 5.08) (name "PA01/LED_STAT" (effects (font (size 1.143 1.143)))) (number "6" (effects (font (size 1.143 1.143)))))
+			(pin bidirectional line (at 25.4 0.0 180) (length 5.08) (name "PA02/LED_NET" (effects (font (size 1.143 1.143)))) (number "7" (effects (font (size 1.143 1.143)))))
+			(pin bidirectional line (at 25.4 -2.54 180) (length 5.08) (name "PA04/WAKE_N" (effects (font (size 1.143 1.143)))) (number "35" (effects (font (size 1.143 1.143)))))
+			(pin bidirectional line (at 25.4 -5.08 180) (length 5.08) (name "PA05/MUTE_N" (effects (font (size 1.143 1.143)))) (number "34" (effects (font (size 1.143 1.143)))))
+			(pin bidirectional line (at 25.4 -7.62 180) (length 5.08) (name "PA19/SCL" (effects (font (size 1.143 1.143)))) (number "31" (effects (font (size 1.143 1.143)))))
+			(pin bidirectional line (at 25.4 -10.16 180) (length 5.08) (name "PA20/SDA" (effects (font (size 1.143 1.143)))) (number "30" (effects (font (size 1.143 1.143)))))
+			(pin bidirectional line (at 25.4 -12.7 180) (length 5.08) (name "PA21/EXP" (effects (font (size 1.143 1.143)))) (number "29" (effects (font (size 1.143 1.143)))))
+			(pin bidirectional line (at 25.4 -15.24 180) (length 5.08) (name "PA22/EXP" (effects (font (size 1.143 1.143)))) (number "28" (effects (font (size 1.143 1.143)))))
+			(pin bidirectional line (at 25.4 -17.78 180) (length 5.08) (name "PA18/PA03" (effects (font (size 1.143 1.143)))) (number "8" (effects (font (size 1.143 1.143)))))
+			(pin bidirectional line (at 25.4 -20.32 180) (length 5.08) (name "PB16" (effects (font (size 1.143 1.143)))) (number "15" (effects (font (size 1.143 1.143)))))
+			(pin bidirectional line (at 25.4 -22.86 180) (length 5.08) (name "PB17" (effects (font (size 1.143 1.143)))) (number "16" (effects (font (size 1.143 1.143)))))
+			(pin bidirectional line (at 25.4 -25.4 180) (length 5.08) (name "PB18" (effects (font (size 1.143 1.143)))) (number "17" (effects (font (size 1.143 1.143)))))
+			(pin bidirectional line (at 25.4 -27.94 180) (length 5.08) (name "PA07" (effects (font (size 1.143 1.143)))) (number "32" (effects (font (size 1.143 1.143)))))
+			(pin bidirectional line (at 25.4 -30.48 180) (length 5.08) (name "PA06" (effects (font (size 1.143 1.143)))) (number "33" (effects (font (size 1.143 1.143)))))
+			(pin bidirectional line (at 25.4 -33.02 180) (length 5.08) (name "PA11" (effects (font (size 1.143 1.143)))) (number "38" (effects (font (size 1.143 1.143)))))
+			(pin bidirectional line (at 25.4 -35.56 180) (length 5.08) (name "PA10" (effects (font (size 1.143 1.143)))) (number "39" (effects (font (size 1.143 1.143)))))
+			(pin bidirectional line (at 25.4 -38.1 180) (length 5.08) (name "PA09" (effects (font (size 1.143 1.143)))) (number "40" (effects (font (size 1.143 1.143)))))
+			(pin bidirectional line (at 25.4 -40.64 180) (length 5.08) (name "PA08" (effects (font (size 1.143 1.143)))) (number "41" (effects (font (size 1.143 1.143)))))
+			(pin bidirectional line (at 25.4 -43.18 180) (length 5.08) (name "PA16" (effects (font (size 1.143 1.143)))) (number "42" (effects (font (size 1.143 1.143)))))
+			(pin bidirectional line (at 25.4 -45.72 180) (length 5.08) (name "PA14" (effects (font (size 1.143 1.143)))) (number "44" (effects (font (size 1.143 1.143)))))
+			(pin bidirectional line (at 25.4 -48.26 180) (length 5.08) (name "LXTAL2/PA13" (effects (font (size 1.143 1.143)))) (number "45" (effects (font (size 1.143 1.143)))))
+			(pin bidirectional line (at 25.4 -50.8 180) (length 5.08) (name "LXTAL1/PA12" (effects (font (size 1.143 1.143)))) (number "46" (effects (font (size 1.143 1.143)))))
+		)
+	)
+	(symbol "W25Q64JVSSIQ"
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "U"
+			(at -6.35 11.43 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "W25Q64JVSSIQ"
+			(at 7.62 11.43 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "Package_SO:SOIC-8_5.3x5.3mm_P1.27mm"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" "https://www.winbond.com/resource-files/W25Q64JV%20RevK%2005162022%20Plus.pdf"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "64Mbit / 8MiB Serial Flash Memory, Standard/Dual/Quad SPI, 2.7-3.6V, SOIC-8 (208 mil)"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_keywords" "flash memory SPI"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_fp_filters" "*SOIC*5.3x5.3mm*P1.27mm*"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "W25Q64JVSSIQ_0_1"
+			(rectangle
+				(start -7.62 10.16)
+				(end 10.16 -10.16)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type background)
+				)
+			)
+		)
+		(symbol "W25Q64JVSSIQ_1_1"
+			(pin input line
+				(at -10.16 7.62 0)
+				(length 2.54)
+				(name "~{CS}"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin bidirectional line
+				(at -10.16 0 0)
+				(length 2.54)
+				(name "DO/IO_{1}"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin bidirectional line
+				(at -10.16 -2.54 0)
+				(length 2.54)
+				(name "~{WP}/IO_{2}"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "3"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin power_in line
+				(at 0 -12.7 90)
+				(length 2.54)
+				(name "GND"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "4"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin bidirectional line
+				(at -10.16 2.54 0)
+				(length 2.54)
+				(name "DI/IO_{0}"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "5"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin input line
+				(at -10.16 5.08 0)
+				(length 2.54)
+				(name "CLK"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "6"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin bidirectional line
+				(at -10.16 -5.08 0)
+				(length 2.54)
+				(name "~{HOLD}/~{RESET}/IO_{3}"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "7"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin power_in line
+				(at 0 12.7 270)
+				(length 2.54)
+				(name "VCC"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "8"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(embedded_fonts no)
+	)
+)

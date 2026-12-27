@@ -17,6 +17,7 @@
 | `community/easyeda-agent` | 社区 / 1678 | 未声明 | Go 实现的增强方案，参考其网表金标准、快照、读回验证与护栏设计 |
 | `community/kicad-happy` | 社区 / 2164 | MIT | 评审向 skill（原理图/BOM/EMC 预合规），可用于第三方交叉评审 |
 | `community/foc-840-eda-input` | 嘉立创比赛范本 / 2 | MIT | 官方比赛的输入包与提示词组织范式（需求/步骤/工具三层） |
+| `voice-buddy-kicad-hw` | **本仓自研（XR872AT EVT V2 实战提炼）** | 仓库自研 | **KiCad 10 单一真源 4 层硬件全流程**：单一冻结规格、QFN 4×4 EP/RF 3313+L3 避空/模拟 AEC 护栏、KiCad 10 `pcbnew` 铺铜与 rip-up 收敛、6 项门禁与自包含 ZIP 打包 |
 
 > 许可提示：标"未声明"的仓库未附 LICENSE，仅限本次内部评估/比赛使用，商用前需另行确认。
 
@@ -72,6 +73,7 @@ done
 | `easyeda-eprj3-skill` | `SKILL.md` | `easyeda-eprj3` |
 | `easyeda-enhanced-schematic-skill` | `SKILL.md` | `easyeda-schematic-net-fanout` |
 | `easyeda-format-skill` | `skill_zh-cn/SKILL.md` | `easyeda-format` |
+| `voice-buddy-kicad-hw` | `SKILL.md` | `voice-buddy-kicad-hw` |
 
 > 注意：`easyeda-api-skill` v2.x 面向**扩展开发者的 API 查阅与签名核对**，不再包含桥接服务；实时驱动编辑器请用 `easyeda-cli` 或 `easyeda-eprj3`，旧桥接由 Run API Gateway 扩展提供。
 

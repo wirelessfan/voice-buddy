@@ -1,0 +1,576 @@
+{
+  "v2_dims_mm": [
+    75.0,
+    55.0
+  ],
+  "v2_area_mm2": 4125.0,
+  "v2_1_dims_mm": [
+    55.0,
+    38.0
+  ],
+  "v2_1_area_mm2": 2090.0,
+  "area_reduction_pct": 49.3,
+  "placement_drc_non_unconnected": {},
+  "critical_distances": [
+    {
+      "metric": "U1.52 -> J3.1 (RF 50R total)",
+      "v2_mm": 14.82,
+      "v2_1_mm": 9.75,
+      "delta_pct": -34.2
+    },
+    {
+      "metric": "U1.1  -> Y1.3 (XTAL2)",
+      "v2_mm": 6.12,
+      "v2_1_mm": 4.82,
+      "delta_pct": -21.2
+    },
+    {
+      "metric": "U1.2  -> Y1.1 (XTAL1)",
+      "v2_mm": 3.89,
+      "v2_1_mm": 3.07,
+      "delta_pct": -21.1
+    },
+    {
+      "metric": "U1    -> U2   (SoC-Flash center)",
+      "v2_mm": 15.69,
+      "v2_1_mm": 13.82,
+      "delta_pct": -11.9
+    },
+    {
+      "metric": "U2    -> J2   (Flash-Boot center)",
+      "v2_mm": 14.01,
+      "v2_1_mm": 11.05,
+      "delta_pct": -21.1
+    },
+    {
+      "metric": "J1.1  -> U1.51(VBAT entry)",
+      "v2_mm": 28.87,
+      "v2_1_mm": 16.02,
+      "delta_pct": -44.5
+    },
+    {
+      "metric": "U1.51 -> C2.1 (VBAT decap)",
+      "v2_mm": 3.38,
+      "v2_1_mm": 1.76,
+      "delta_pct": -47.9
+    },
+    {
+      "metric": "U1.50 -> C3.1 (VDD_ANA decap)",
+      "v2_mm": 3.57,
+      "v2_1_mm": 2.02,
+      "delta_pct": -43.4
+    },
+    {
+      "metric": "U1.49 -> C4.1 (VDDIO decap)",
+      "v2_mm": 4.37,
+      "v2_1_mm": 2.66,
+      "delta_pct": -39.1
+    },
+    {
+      "metric": "U1.48 -> C5.1 (VDD_DIG decap)",
+      "v2_mm": 5.53,
+      "v2_1_mm": 3.48,
+      "delta_pct": -37.1
+    },
+    {
+      "metric": "U1.36 -> C6.1 (VDDIO decap)",
+      "v2_mm": 7.82,
+      "v2_1_mm": 2.66,
+      "delta_pct": -66.0
+    },
+    {
+      "metric": "U1.37 -> C7.1 (VDD_ANA decap)",
+      "v2_mm": 7.77,
+      "v2_1_mm": 1.77,
+      "delta_pct": -77.2
+    },
+    {
+      "metric": "U1.28 -> C8.1 (AVDD decap)",
+      "v2_mm": 4.42,
+      "v2_1_mm": 1.93,
+      "delta_pct": -56.3
+    },
+    {
+      "metric": "U1.19 -> C9.1 (VRA1 ref)",
+      "v2_mm": 2.77,
+      "v2_1_mm": 2.55,
+      "delta_pct": -7.9
+    },
+    {
+      "metric": "U1.20 -> C10.1(VRA2 ref)",
+      "v2_mm": 3.41,
+      "v2_1_mm": 2.88,
+      "delta_pct": -15.5
+    },
+    {
+      "metric": "U1.18 -> U3.4 (DAC -> PA)",
+      "v2_mm": 19.16,
+      "v2_1_mm": 10.32,
+      "delta_pct": -46.1
+    },
+    {
+      "metric": "U3.5/8-> J5    (PA -> SPK BTL)",
+      "v2_mm": 4.51,
+      "v2_1_mm": 3.06,
+      "delta_pct": -32.2
+    },
+    {
+      "metric": "U1.21 -> R21.2 (LINEIN -> AEC)",
+      "v2_mm": 6.36,
+      "v2_1_mm": 5.3,
+      "delta_pct": -16.7
+    },
+    {
+      "metric": "U1.22 -> R20.2 (LINEIN -> AEC)",
+      "v2_mm": 6.48,
+      "v2_1_mm": 5.94,
+      "delta_pct": -8.3
+    },
+    {
+      "metric": "J5.1  -> R15.1 (SPK -> AEC loop)",
+      "v2_mm": 24.73,
+      "v2_1_mm": 8.93,
+      "delta_pct": -63.9
+    },
+    {
+      "metric": "U1.24 -> C19.1 (MIC_N couple)",
+      "v2_mm": 9.39,
+      "v2_1_mm": 2.88,
+      "delta_pct": -69.3
+    },
+    {
+      "metric": "U1.25 -> C20.1 (MIC_P couple)",
+      "v2_mm": 9.45,
+      "v2_1_mm": 3.48,
+      "delta_pct": -63.2
+    },
+    {
+      "metric": "U1.27 -> R4.1  (PA23 TEST_PD)",
+      "v2_mm": 7.73,
+      "v2_1_mm": 2.0,
+      "delta_pct": -74.1
+    }
+  ],
+  "passive_proximity": [
+    {
+      "ref": "C1",
+      "parent_ref": "R1",
+      "desc": "10uF VBAT bulk right below R1",
+      "center_dist_mm": 2.8,
+      "est_edge_gap_mm": 0.9
+    },
+    {
+      "ref": "C10",
+      "parent_ref": "U1",
+      "desc": "U1.20 VRA2 470nF",
+      "center_dist_mm": 5.19,
+      "est_edge_gap_mm": 1.44
+    },
+    {
+      "ref": "C11",
+      "parent_ref": "R3",
+      "desc": "U1.47 RESET_N 100nF beside R3",
+      "center_dist_mm": 1.4,
+      "est_edge_gap_mm": 0.0
+    },
+    {
+      "ref": "C12",
+      "parent_ref": "Y1",
+      "desc": "Y1 XTAL1 10pF DNP",
+      "center_dist_mm": 2.8,
+      "est_edge_gap_mm": 0.45
+    },
+    {
+      "ref": "C13",
+      "parent_ref": "Y1",
+      "desc": "Y1 XTAL2 10pF DNP",
+      "center_dist_mm": 2.8,
+      "est_edge_gap_mm": 0.45
+    },
+    {
+      "ref": "C14",
+      "parent_ref": "U2",
+      "desc": "U2.8 VDDIO 100nF decap",
+      "center_dist_mm": 5.28,
+      "est_edge_gap_mm": 1.73
+    },
+    {
+      "ref": "C15",
+      "parent_ref": "J3",
+      "desc": "RF Pi shunt1 DNP inline U1.52->J3",
+      "center_dist_mm": 6.2,
+      "est_edge_gap_mm": 3.85
+    },
+    {
+      "ref": "C16",
+      "parent_ref": "J3",
+      "desc": "RF Pi shunt2 DNP beside J3",
+      "center_dist_mm": 3.69,
+      "est_edge_gap_mm": 1.34
+    },
+    {
+      "ref": "C17",
+      "parent_ref": "J4",
+      "desc": "J4 MIC bias 1uF to AGND above J4",
+      "center_dist_mm": 6.9,
+      "est_edge_gap_mm": 4.55
+    },
+    {
+      "ref": "C18",
+      "parent_ref": "C17",
+      "desc": "J4 MIC bias 100pF RF bypass beside C17",
+      "center_dist_mm": 2.0,
+      "est_edge_gap_mm": 0.55
+    },
+    {
+      "ref": "C19",
+      "parent_ref": "U1",
+      "desc": "U1.24 MIC_N 100pF",
+      "center_dist_mm": 5.83,
+      "est_edge_gap_mm": 2.08
+    },
+    {
+      "ref": "C2",
+      "parent_ref": "U1",
+      "desc": "U1.51 VBAT 1uF",
+      "center_dist_mm": 5.57,
+      "est_edge_gap_mm": 1.82
+    },
+    {
+      "ref": "C20",
+      "parent_ref": "U1",
+      "desc": "U1.25 MIC_P 100pF",
+      "center_dist_mm": 6.66,
+      "est_edge_gap_mm": 2.91
+    },
+    {
+      "ref": "C21",
+      "parent_ref": "U3",
+      "desc": "U3.6 VBAT_PA 10uF bulk beside U3",
+      "center_dist_mm": 5.1,
+      "est_edge_gap_mm": 2.1
+    },
+    {
+      "ref": "C22",
+      "parent_ref": "U3",
+      "desc": "U3.6 VBAT_PA 1uF decap beside U3",
+      "center_dist_mm": 6.49,
+      "est_edge_gap_mm": 3.94
+    },
+    {
+      "ref": "C23",
+      "parent_ref": "U3",
+      "desc": "DAC_OUT 100nF AC couple into U3",
+      "center_dist_mm": 8.46,
+      "est_edge_gap_mm": 5.91
+    },
+    {
+      "ref": "C24",
+      "parent_ref": "U3",
+      "desc": "PAM8302A IN- 100nF to AGND",
+      "center_dist_mm": 8.74,
+      "est_edge_gap_mm": 6.19
+    },
+    {
+      "ref": "C25",
+      "parent_ref": "R15",
+      "desc": "AEC Stg1 10nF to main GND beside R15",
+      "center_dist_mm": 2.6,
+      "est_edge_gap_mm": 1.15
+    },
+    {
+      "ref": "C26",
+      "parent_ref": "R16",
+      "desc": "AEC Stg1 10nF to main GND beside R16",
+      "center_dist_mm": 2.6,
+      "est_edge_gap_mm": 1.15
+    },
+    {
+      "ref": "C27",
+      "parent_ref": "C25",
+      "desc": "AEC Stg1->2 1uF P",
+      "center_dist_mm": 3.2,
+      "est_edge_gap_mm": 1.75
+    },
+    {
+      "ref": "C28",
+      "parent_ref": "C26",
+      "desc": "AEC Stg1->2 1uF N",
+      "center_dist_mm": 3.2,
+      "est_edge_gap_mm": 1.75
+    },
+    {
+      "ref": "C29",
+      "parent_ref": "R19",
+      "desc": "AEC Stg2 diff 2.2nF parallel R19",
+      "center_dist_mm": 2.0,
+      "est_edge_gap_mm": 0.55
+    },
+    {
+      "ref": "C3",
+      "parent_ref": "U1",
+      "desc": "U1.50 VDD_ANA 1uF",
+      "center_dist_mm": 5.23,
+      "est_edge_gap_mm": 1.48
+    },
+    {
+      "ref": "C30",
+      "parent_ref": "R20",
+      "desc": "AEC AC couple 100nF P",
+      "center_dist_mm": 5.92,
+      "est_edge_gap_mm": 4.47
+    },
+    {
+      "ref": "C31",
+      "parent_ref": "R21",
+      "desc": "AEC AC couple 100nF N",
+      "center_dist_mm": 7.44,
+      "est_edge_gap_mm": 5.99
+    },
+    {
+      "ref": "C4",
+      "parent_ref": "U1",
+      "desc": "U1.49 VDDIO 1uF",
+      "center_dist_mm": 5.26,
+      "est_edge_gap_mm": 1.51
+    },
+    {
+      "ref": "C5",
+      "parent_ref": "U1",
+      "desc": "U1.48 VDD_DIG 1uF",
+      "center_dist_mm": 5.65,
+      "est_edge_gap_mm": 1.9
+    },
+    {
+      "ref": "C6",
+      "parent_ref": "U1",
+      "desc": "U1.36 VDDIO 1uF",
+      "center_dist_mm": 6.11,
+      "est_edge_gap_mm": 2.36
+    },
+    {
+      "ref": "C7",
+      "parent_ref": "U1",
+      "desc": "U1.37 VDD_ANA 1uF",
+      "center_dist_mm": 5.5,
+      "est_edge_gap_mm": 1.75
+    },
+    {
+      "ref": "C8",
+      "parent_ref": "U1",
+      "desc": "U1.28 AVDD_2V8 1uF",
+      "center_dist_mm": 5.91,
+      "est_edge_gap_mm": 2.16
+    },
+    {
+      "ref": "C9",
+      "parent_ref": "U1",
+      "desc": "U1.19 VRA1 470nF",
+      "center_dist_mm": 5.0,
+      "est_edge_gap_mm": 1.25
+    },
+    {
+      "ref": "FB1",
+      "parent_ref": "U3",
+      "desc": "U3.6 VBAT 120R 2A Murata bead beside U3",
+      "center_dist_mm": 4.51,
+      "est_edge_gap_mm": 1.51
+    },
+    {
+      "ref": "R1",
+      "parent_ref": "J1",
+      "desc": "0R_IMEAS current jumper right beside J1.1",
+      "center_dist_mm": 5.28,
+      "est_edge_gap_mm": 2.93
+    },
+    {
+      "ref": "R10",
+      "parent_ref": "J4",
+      "desc": "AVDD_2V8 MIC RC 2.2k above J4",
+      "center_dist_mm": 3.4,
+      "est_edge_gap_mm": 1.05
+    },
+    {
+      "ref": "R11",
+      "parent_ref": "J4",
+      "desc": "J4 MIC bias 1.1k above J4",
+      "center_dist_mm": 4.53,
+      "est_edge_gap_mm": 2.18
+    },
+    {
+      "ref": "R12",
+      "parent_ref": "U3",
+      "desc": "PA IN+ 51k into U3",
+      "center_dist_mm": 6.23,
+      "est_edge_gap_mm": 3.68
+    },
+    {
+      "ref": "R13",
+      "parent_ref": "U3",
+      "desc": "PA IN- 51k into U3",
+      "center_dist_mm": 6.25,
+      "est_edge_gap_mm": 3.7
+    },
+    {
+      "ref": "R14",
+      "parent_ref": "U3",
+      "desc": "U3.1 AMP_EN 100k PD",
+      "center_dist_mm": 4.74,
+      "est_edge_gap_mm": 2.19
+    },
+    {
+      "ref": "R15",
+      "parent_ref": "J5",
+      "desc": "AEC Stg1 SPK_P 510R right off J5",
+      "center_dist_mm": 9.02,
+      "est_edge_gap_mm": 6.67
+    },
+    {
+      "ref": "R16",
+      "parent_ref": "J5",
+      "desc": "AEC Stg1 SPK_N 510R right off J5",
+      "center_dist_mm": 10.59,
+      "est_edge_gap_mm": 8.24
+    },
+    {
+      "ref": "R17",
+      "parent_ref": "C27",
+      "desc": "AEC Stg2 10k P",
+      "center_dist_mm": 2.8,
+      "est_edge_gap_mm": 1.35
+    },
+    {
+      "ref": "R18",
+      "parent_ref": "C28",
+      "desc": "AEC Stg2 10k N",
+      "center_dist_mm": 2.8,
+      "est_edge_gap_mm": 1.35
+    },
+    {
+      "ref": "R19",
+      "parent_ref": "R17",
+      "desc": "AEC Stg2 diff 2k across P/N",
+      "center_dist_mm": 4.0,
+      "est_edge_gap_mm": 2.55
+    },
+    {
+      "ref": "R2",
+      "parent_ref": "C8",
+      "desc": "Single-point AGND-GND bridge beside C8",
+      "center_dist_mm": 3.2,
+      "est_edge_gap_mm": 1.75
+    },
+    {
+      "ref": "R20",
+      "parent_ref": "U1",
+      "desc": "0R FIT LINE_PHYS22 -> U1.22",
+      "center_dist_mm": 9.31,
+      "est_edge_gap_mm": 5.56
+    },
+    {
+      "ref": "R21",
+      "parent_ref": "U1",
+      "desc": "0R FIT LINE_PHYS21 -> U1.21",
+      "center_dist_mm": 8.66,
+      "est_edge_gap_mm": 4.91
+    },
+    {
+      "ref": "R22",
+      "parent_ref": "R20",
+      "desc": "0R DNP swap LINE_PHYS21 beside R20",
+      "center_dist_mm": 1.6,
+      "est_edge_gap_mm": 0.15
+    },
+    {
+      "ref": "R23",
+      "parent_ref": "R21",
+      "desc": "0R DNP swap LINE_PHYS22 beside R21",
+      "center_dist_mm": 1.6,
+      "est_edge_gap_mm": 0.15
+    },
+    {
+      "ref": "R24",
+      "parent_ref": "SW2",
+      "desc": "SW2 TALK 10k PU beside SW2",
+      "center_dist_mm": 5.8,
+      "est_edge_gap_mm": 4.35
+    },
+    {
+      "ref": "R25",
+      "parent_ref": "SW3",
+      "desc": "SW3 WAKE 10k PU beside SW3",
+      "center_dist_mm": 5.8,
+      "est_edge_gap_mm": 4.35
+    },
+    {
+      "ref": "R26",
+      "parent_ref": "SW4",
+      "desc": "SW4 MUTE 10k PU beside SW4",
+      "center_dist_mm": 5.8,
+      "est_edge_gap_mm": 4.35
+    },
+    {
+      "ref": "R27",
+      "parent_ref": "D1",
+      "desc": "D1 2.2k limit right below D1",
+      "center_dist_mm": 2.0,
+      "est_edge_gap_mm": 0.0
+    },
+    {
+      "ref": "R28",
+      "parent_ref": "D2",
+      "desc": "D2 2.2k limit right below D2",
+      "center_dist_mm": 2.0,
+      "est_edge_gap_mm": 0.0
+    },
+    {
+      "ref": "R3",
+      "parent_ref": "U1",
+      "desc": "U1.47 RESET_N 100k PU",
+      "center_dist_mm": 6.32,
+      "est_edge_gap_mm": 2.57
+    },
+    {
+      "ref": "R4",
+      "parent_ref": "U1",
+      "desc": "U1.27 PA23 TEST_PD 10k PD",
+      "center_dist_mm": 5.39,
+      "est_edge_gap_mm": 1.64
+    },
+    {
+      "ref": "R5",
+      "parent_ref": "U2",
+      "desc": "U1.9->U2.6 22R QSPI CLK inline",
+      "center_dist_mm": 5.89,
+      "est_edge_gap_mm": 2.34
+    },
+    {
+      "ref": "R6",
+      "parent_ref": "U2",
+      "desc": "U2.1 FLASH_CS_N 10k PU",
+      "center_dist_mm": 5.39,
+      "est_edge_gap_mm": 1.84
+    },
+    {
+      "ref": "R7",
+      "parent_ref": "U2",
+      "desc": "U2.3 FLASH_IO2 10k PU",
+      "center_dist_mm": 4.81,
+      "est_edge_gap_mm": 1.26
+    },
+    {
+      "ref": "R8",
+      "parent_ref": "U2",
+      "desc": "U2.7 FLASH_IO3 10k PU",
+      "center_dist_mm": 4.6,
+      "est_edge_gap_mm": 1.05
+    },
+    {
+      "ref": "R9",
+      "parent_ref": "J3",
+      "desc": "RF Pi series 0R inline U1.52->J3",
+      "center_dist_mm": 4.0,
+      "est_edge_gap_mm": 1.65
+    }
+  ]
+}

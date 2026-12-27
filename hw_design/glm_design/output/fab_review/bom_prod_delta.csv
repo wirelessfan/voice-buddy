@@ -1,0 +1,19 @@
+Ref,Value,LCSC,EVT_DBG_State,PROD_Action,Reason
+J1,PWR_3V6_4V2,C124375,FIT,REPLACE_WITH_BATTERY_CHARGER,Add LiPo charger + protection + NTC in PROD
+R1,0R_IMEAS,C17168,FIT,REMOVE_IN_PROD,Current measurement 0R jumper (remove to measure active/sleep current)
+SW1,RESET,C318884,FIT,REMOVE_IN_PROD,Manual hardware reset button
+J2,BOOT_RECOVERY,C124378,FIT,REMOVE_IN_PROD,Local Flash boot-recovery header: shunt 1-3 & 2-4 during reset for UART download
+J4,MIC_ANALOG,C124375,FIT,DIRECT_SOLDER_OR_ZH1.5,Use low-profile acoustic harness in toy enclosure
+J5,SPK_8R_BTL,C124375,FIT,DIRECT_SOLDER_OR_ZH1.5,Use low-profile acoustic harness in toy enclosure
+J6,DBG_UART_SWD,C124380,FIT,REMOVE_IN_PROD,UART0/SWD debug header; Pin 2 VDDIO is reference only - NO back-powering
+J7,EXP_TWI_GPIO,C124380,FIT,REMOVE_IN_PROD,Expansion header: I2C/TWI + WUPIO UART2/GPIO (SDK confirms XR872 has no HW DMIC; pinmux PDF retains legacy label)
+SW2,TALK,C318884,FIT,REMOVE_IN_PROD,Push-to-talk / interaction button (active low)
+R24,10k,C25744,FIT,REMOVE_IN_PROD,TALK_N pull-up
+SW3,WAKE,C318884,FIT,REMOVE_IN_PROD,Wakeup / barge-in test button (active low)
+R25,10k,C25744,FIT,REMOVE_IN_PROD,WAKE_N pull-up
+SW4,MUTE_SW,C318884,FIT,REMOVE_IN_PROD,Software-only mute test key in EVT (NOT hardware mic disconnect)
+R26,10k,C25744,FIT,REMOVE_IN_PROD,MIC_MUTE_N pull-up
+R27,2.2k,C25879,FIT,REMOVE_IN_PROD,Status LED current-limiting resistor
+D1,GREEN_STAT,C965804,FIT,REMOVE_IN_PROD,"System status LED (Green, active high)"
+R28,2.2k,C25879,FIT,REMOVE_IN_PROD,Network LED current-limiting resistor
+D2,RED_NET,C2286,FIT,REMOVE_IN_PROD,"Wi-Fi / cloud link LED (Red, active high)"

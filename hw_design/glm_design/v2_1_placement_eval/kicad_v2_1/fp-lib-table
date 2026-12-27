@@ -1,0 +1,4 @@
+(fp_lib_table
+  (version 7)
+  (lib (name "glm_xr872")(type "KiCad")(uri "${KIPRJMOD}/libs/glm_xr872.pretty")(options "")(descr "Custom XR872AT EVT V2 footprints"))
+)

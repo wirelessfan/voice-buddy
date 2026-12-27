@@ -13,6 +13,7 @@ hw_design/
 │   └── community/               # easyeda-agent、kicad-happy、foc-840-eda-input
 ├── installer/              # 客户端安装包（已在 .gitignore 忽略，不入库）
 ├── contest/                # 各 AI 参赛产物目录
+    ├── reviews/                # 组织者复盘与迭代任务书，不属于默认参赛输入
 └── workflow/
     ├── README.md                    # 本文件
     ├── 下载说明.md                   # 客户端下载、激活与版本一致性说明
@@ -24,6 +25,9 @@ hw_design/
     ├── 06_xr872_reference_index.md  # XR872_offical 资料索引
     ├── 07_xr_buddy_two_versions.md  # XR-BUDDY 双硬件版本（DBG/PROD）设计规格
     ├── 08_wifi_audio_soc_candidates.md # WiFi+Audio SoC 候选调研与移植计划
+    ├── 09_preflight_handoff.md      # 开赛预检与交接边界
+    ├── 10_expected_work_scope.md    # 四阶段期望范围与交付证据
+    ├── 11_design_quality_review.md  # 信、雅、达补充评审表
     └── XR872资料补齐说明.md          # 大二进制资料从官方渠道补齐
 ```
 
@@ -38,6 +42,12 @@ hw_design/
 5. 产物写入各自独立的提交目录，不得读写其他 AI 的目录。
 
 > **统一原则**：强模型定电路与审板，便宜模型/脚本做查库、清洗与日志；API 签名一律以本机 `--help` 与 `doc` 输出为准；DRC 0 错不等于电路正确，必须 ERC + 网表逐脚比对 + 保存重开读回。
+
+## 组织者评审与迭代
+
+[11 设计质量评审](11_design_quality_review.md) 提供看图方法、质量分和问题记录模板，正式成绩仍按 [04 比赛规则](04_contest_rules.md) 裁定。独立参赛沿用 [05 统一题面](05_contest_prompt.md)，不发历史复盘。
+
+首版基线见 [Astra 对 XR872AT EVT 的评审](../reviews/01_xr872_evt_astra.md)。若选择延续该平台做第二版，可单独发放 [MiniMax M4 迭代任务书](../reviews/02_minimax_m4_handoff.md)，由组织者在交卷后对照首版复核。
 
 ## 前置状态说明
 

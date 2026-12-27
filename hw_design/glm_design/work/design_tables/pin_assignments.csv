@@ -1,0 +1,54 @@
+physical_pin,official_pin_name,assigned_net,pin_type,mux_and_notes
+1,HXTAL2,XTAL2,passive,40MHz crystal out
+2,HXTAL1,XTAL1,passive,40MHz crystal in
+3,PB00/TX0/SWDIO,UART0_TX_SWDIO,bidirectional,Func2 UART0_TX / Func4 SWD_TMS
+4,PB01/RX0/SWCLK,UART0_RX_SWCLK,bidirectional,Func2 UART0_RX / Func4 SWD_TCK
+5,PA00/TALK_N,TALK_N,bidirectional,Func0 Talk button (active low)
+6,PA01/LED_STAT,LED_STAT,bidirectional,Func0 Status LED (active high)
+7,PA02/LED_NET,LED_NET,bidirectional,Func0 Network LED (active high)
+8,PA18/PA03,NC,bidirectional,NC (spare)
+9,PB04/IO0,FLASH_IO0,bidirectional,Func2 SPI0_MOSI
+10,PB07/CLK,FLASH_CLK_MCU,bidirectional,Func2 SPI0_CLK -> R5 22R -> Flash Pin 6
+11,PB03/IO3/BOOT3,FLASH_IO3_BOOT3,bidirectional,Func2 SPI0_HOLD / Boot strap 3
+12,PB05/IO1,FLASH_IO1,bidirectional,Func2 SPI0_MISO
+13,PB02/IO2/BOOT2,FLASH_IO2_BOOT2,bidirectional,Func2 SPI0_WP / Boot strap 2
+14,PB06/CS0,FLASH_CS_N,bidirectional,Func2 SPI0_CS
+15,PB16,NC,bidirectional,NC
+16,PB17,NC,bidirectional,NC
+17,PB18,NC,bidirectional,NC
+18,LOUTP,DAC_OUT,output,Audio DAC mono line-out
+19,VRA2,VRA2,passive,Codec ref 2 (470nF to AGND)
+20,VRA1,VRA1,passive,Codec ref 1 (470nF to AGND)
+21,LINEN,LINE_PHYS21,input,AEC diff in- (see Pin21/22 swap matrix)
+22,LINEP,LINE_PHYS22,input,AEC diff in+ (see Pin21/22 swap matrix)
+23,AGND,AGND,power_in,"Analog GND (>25mil, 0R bridge R2 to GND)"
+24,MICN,MIC_N,input,Analog MIC diff in-
+25,MICP,MIC_P,input,Analog MIC diff in+
+26,AVDD,AVDD_2V8,power_out,Internal Codec LDO 2.8V out (1uF to AGND)
+27,PA23/TEST_PD,TEST_PD,input,Test strap: MUST stay LOW at boot (R4 10k PD)
+28,PA22/EXP,EXP_PA22,bidirectional,WUPIO8 / UART2_RX / exp header
+29,PA21/EXP,EXP_PA21,bidirectional,WUPIO7 / UART2_TX / exp header
+30,PA20/SDA,TWI_SDA,bidirectional,Func2 I2C_SDA
+31,PA19/PA17/SCL,TWI_SCL,bidirectional,Func2 I2C_SCL / PA17 32K_OUT
+32,PA07,NC,bidirectional,NC
+33,PA06,NC,bidirectional,NC
+34,PA05/MUTE_N,MIC_MUTE_N,bidirectional,Software-only mute key in EVT
+35,PA04/WAKE_N,WAKE_N,bidirectional,Wakeup / barge-in test key (active low)
+36,VDD_IO,VDDIO_3V3,power_in,"3.3V IO rail (tied to VDD_EXT, 1uF decap)"
+37,VDD_PSM,VDD_ANA_1V8,power_in,"1.8V PSRAM rail (tied to VDD_ANA, 1uF decap)"
+38,PA11,NC,bidirectional,NC
+39,PA10,NC,bidirectional,NC
+40,PA09,NC,bidirectional,NC
+41,PA08,NC,bidirectional,NC
+42,PA16,NC,bidirectional,NC
+43,PA15/AMP_EN,AMP_EN,output,"PA enable (active high, R14 100k PD; avoids PA23)"
+44,PA14,NC,bidirectional,NC
+45,LXTAL2/PA13,NC,bidirectional,NC (internal 32kHz LOSC used)
+46,LXTAL1/PA12,NC,bidirectional,NC (internal 32kHz LOSC used)
+47,CHIP_PWD,RESET_N,input,Active-low chip reset (100k to VBAT + 100nF)
+48,VDD_DIG,VDD_DIG_1V1,power_out,Internal core LDO 1.1V out (1uF decap)
+49,VDD_EXT,VDDIO_3V3,power_out,"Internal IO LDO 3.3V out (>15mil, 1uF decap)"
+50,VDD_ANA,VDD_ANA_1V8,power_out,"Internal ANA/PSRAM LDO 1.8V out (>15mil, 1uF)"
+51,VBAT,VBAT,power_in,"Main power input 3.6-4.2V (>20mil, 1uF+10uF)"
+52,ANT,RF_SOC,passive,2.4GHz 50ohm RF port -> Pi-match -> U.FL
+53,EPAD,GND,power_in,Exposed thermal pad (4x4 GND vias)

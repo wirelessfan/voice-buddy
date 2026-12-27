@@ -1,0 +1,216 @@
+{
+  "snapshot_date": "2026-12-27",
+  "price_currency_note": "International LCSC USD 1+ reference only; NOT domestic RMB tax-inclusive quote or binding stock lock.",
+  "items": {
+    "C879208": {
+      "mpn": "XR872AT",
+      "package": "QFN-52-EP(6x6)",
+      "stock_snapshot": 0,
+      "intl_usd_1plus": 1.6506,
+      "notes": "Customer-supplied bare IC; confirm lot/MSL/attrition with JLCPCB"
+    },
+    "C179171": {
+      "mpn": "W25Q64JVSSIQ",
+      "package": "SOIC-8-208mil",
+      "stock_snapshot": 16121,
+      "intl_usd_1plus": 2.0545,
+      "notes": "On Xradio official Flash Support List; confirm JEDEC/QE/OTA in SDK"
+    },
+    "C113367": {
+      "mpn": "PAM8302AASCR",
+      "package": "MSOP-8",
+      "stock_snapshot": 10633,
+      "intl_usd_1plus": 0.3949,
+      "notes": "2.5W Class-D BTL PA, active-high SD# (pulled down 100k)"
+    },
+    "C5380316": {
+      "mpn": "3225 40M 12PF 10PPM",
+      "package": "SMD3225-4P",
+      "stock_snapshot": 2970,
+      "intl_usd_1plus": 0.0731,
+      "notes": "Non-whitelist 40MHz 12pF crystal; verify ESR/startup/SDD trim on sample"
+    },
+    "C88374": {
+      "mpn": "U.FL-R-SMT-1(80)",
+      "package": "SMD",
+      "stock_snapshot": 187180,
+      "intl_usd_1plus": 0.1016,
+      "notes": "Hirose 50ohm coaxial RF receptacle; external 2.4GHz antenna required"
+    },
+    "C357965": {
+      "mpn": "SMBJ5.0A",
+      "package": "SMB(DO-214AA)",
+      "stock_snapshot": 5040,
+      "intl_usd_1plus": 0.0457,
+      "notes": "5.0V standoff unidirectional TVS (Vbr 6.4-7.0V, Vc 9.2V@Ipp; surge/ESD only - rely on current-limited PSU, not a 5.5V OVP clamp)"
+    },
+    "C14709": {
+      "mpn": "BLM18PG121SN1D",
+      "package": "0603",
+      "stock_snapshot": 2260350,
+      "intl_usd_1plus": 0.0141,
+      "notes": "Murata 120ohm@100MHz 2.0A 0.05ohm DCR power ferrite bead isolating PA VBAT"
+    },
+    "C124375": {
+      "mpn": "B-2100S02P-A110",
+      "package": "HDR-1x02-2.54mm",
+      "stock_snapshot": 164800,
+      "intl_usd_1plus": 0.0275,
+      "notes": "2.54mm 2P vertical header"
+    },
+    "C124378": {
+      "mpn": "B-2100S04P-A110",
+      "package": "HDR-1x04-2.54mm",
+      "stock_snapshot": 43320,
+      "intl_usd_1plus": 0.0514,
+      "notes": "2.54mm 4P vertical header"
+    },
+    "C124380": {
+      "mpn": "B-2100S06P-A110",
+      "package": "HDR-1x06-2.54mm",
+      "stock_snapshot": 7180,
+      "intl_usd_1plus": 0.0514,
+      "notes": "2.54mm 6P vertical header"
+    },
+    "C318884": {
+      "mpn": "TS-1187A-B-A-B",
+      "package": "SMD-4P-5.1x5.1mm",
+      "stock_snapshot": 252080,
+      "intl_usd_1plus": 0.0198,
+      "notes": "XKB SMD tactile switch; A/B common, C/D common"
+    },
+    "C965804": {
+      "mpn": "XL-1608UGC-04",
+      "package": "LED-0603",
+      "stock_snapshot": 3860300,
+      "intl_usd_1plus": 0.0051,
+      "notes": "Green status LED"
+    },
+    "C2286": {
+      "mpn": "KT-0603R",
+      "package": "LED-0603",
+      "stock_snapshot": 6237600,
+      "intl_usd_1plus": 0.0077,
+      "notes": "Red network LED"
+    },
+    "C19702": {
+      "mpn": "CL10A106KP8NNNC",
+      "package": "C0603",
+      "stock_snapshot": 535760,
+      "intl_usd_1plus": 0.0132,
+      "notes": "10uF 10V X5R 0603"
+    },
+    "C52923": {
+      "mpn": "CL05A105KA5NQNC",
+      "package": "C0402",
+      "stock_snapshot": 2668800,
+      "intl_usd_1plus": 0.0041,
+      "notes": "1uF 25V X5R 0402"
+    },
+    "C92361": {
+      "mpn": "CL05A474KA5NNNC",
+      "package": "C0402",
+      "stock_snapshot": 171210,
+      "intl_usd_1plus": 0.0181,
+      "notes": "470nF 25V X5R 0402 (VRA1/VRA2 codec reference)"
+    },
+    "C1525": {
+      "mpn": "CL05B104KO5NNNC",
+      "package": "C0402",
+      "stock_snapshot": 9665700,
+      "intl_usd_1plus": 0.0024,
+      "notes": "100nF 16V X7R 0402"
+    },
+    "C1524": {
+      "mpn": "0402B103K500NT",
+      "package": "C0402",
+      "stock_snapshot": 2530800,
+      "intl_usd_1plus": 0.0048,
+      "notes": "10nF 50V X7R 0402 (AEC 2nd-order stage 1)"
+    },
+    "C84703": {
+      "mpn": "CL05B222KB5NNNC",
+      "package": "C0402",
+      "stock_snapshot": 109600,
+      "intl_usd_1plus": 0.0058,
+      "notes": "2.2nF 50V X7R 0402 (AEC diff LPF)"
+    },
+    "C1546": {
+      "mpn": "0402CG101J500NT",
+      "package": "C0402",
+      "stock_snapshot": 767500,
+      "intl_usd_1plus": 0.0018,
+      "notes": "100pF 50V C0G 0402 (MIC bias RF bypass)"
+    },
+    "C1545": {
+      "mpn": "0402CG100J500NT",
+      "package": "C0402",
+      "stock_snapshot": 425600,
+      "intl_usd_1plus": 0.0019,
+      "notes": "10pF 50V C0G 0402 (XTAL & RF Pi DNP tuning)"
+    },
+    "C17168": {
+      "mpn": "0402WGF0000TCE",
+      "package": "R0402",
+      "stock_snapshot": 4234200,
+      "intl_usd_1plus": 0.0011,
+      "notes": "0ohm 0402 jumper"
+    },
+    "C25092": {
+      "mpn": "0402WGF220JTCE",
+      "package": "R0402",
+      "stock_snapshot": 2072100,
+      "intl_usd_1plus": 0.001,
+      "notes": "22ohm 0402 (QSPI CLK series damping)"
+    },
+    "C25123": {
+      "mpn": "0402WGF5100TCE",
+      "package": "R0402",
+      "stock_snapshot": 790100,
+      "intl_usd_1plus": 0.001,
+      "notes": "510ohm 0402 (AEC stage 1 LPF)"
+    },
+    "C25860": {
+      "mpn": "0402WGF1101TCE",
+      "package": "R0402",
+      "stock_snapshot": 725500,
+      "intl_usd_1plus": 0.0013,
+      "notes": "1.1kohm 0402 (analog MIC bias)"
+    },
+    "C4109": {
+      "mpn": "0402WGF2001TCE",
+      "package": "R0402",
+      "stock_snapshot": 5549400,
+      "intl_usd_1plus": 0.0018,
+      "notes": "2.0kohm 0402 (AEC diff attenuation)"
+    },
+    "C25879": {
+      "mpn": "0402WGF2201TCE",
+      "package": "R0402",
+      "stock_snapshot": 2963800,
+      "intl_usd_1plus": 0.0009,
+      "notes": "2.2kohm 0402 (MIC RC filter / LED limit)"
+    },
+    "C25744": {
+      "mpn": "0402WGF1002TCE",
+      "package": "R0402",
+      "stock_snapshot": 13844600,
+      "intl_usd_1plus": 0.001,
+      "notes": "10kohm 0402 (pull-ups / TEST_PD / AEC)"
+    },
+    "C25794": {
+      "mpn": "0402WGF5102TCE",
+      "package": "R0402",
+      "stock_snapshot": 901800,
+      "intl_usd_1plus": 0.001,
+      "notes": "51kohm 0402 (PA pseudo-diff input gain)"
+    },
+    "C25741": {
+      "mpn": "0402WGF1003TCE",
+      "package": "R0402",
+      "stock_snapshot": 6179400,
+      "intl_usd_1plus": 0.0006,
+      "notes": "100kohm 0402 (RESET pull-up / AMP_EN pull-down)"
+    }
+  }
+}

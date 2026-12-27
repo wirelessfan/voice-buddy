@@ -1,0 +1,2098 @@
+{
+  "board_w_mm": 55.0,
+  "board_h_mm": 38.0,
+  "footprints": [
+    {
+      "ref": "C1",
+      "x": 9.2,
+      "y": 9.6,
+      "rot": 0,
+      "val": "10uF",
+      "parent_ref": "R1",
+      "parent": "10uF VBAT bulk right below R1"
+    },
+    {
+      "ref": "C10",
+      "x": 28.6,
+      "y": 20.2,
+      "rot": 90,
+      "val": "470nF",
+      "parent_ref": "U1",
+      "parent": "U1.20 VRA2 470nF"
+    },
+    {
+      "ref": "C11",
+      "x": 32.2,
+      "y": 10.0,
+      "rot": 270,
+      "val": "100nF",
+      "parent_ref": "R3",
+      "parent": "U1.47 RESET_N 100nF beside R3"
+    },
+    {
+      "ref": "C12",
+      "x": 20.4,
+      "y": 15.6,
+      "rot": 0,
+      "val": "10pF_DNP",
+      "parent_ref": "Y1",
+      "parent": "Y1 XTAL1 10pF DNP"
+    },
+    {
+      "ref": "C13",
+      "x": 20.4,
+      "y": 10.0,
+      "rot": 0,
+      "val": "10pF_DNP",
+      "parent_ref": "Y1",
+      "parent": "Y1 XTAL2 10pF DNP"
+    },
+    {
+      "ref": "C14",
+      "x": 16.0,
+      "y": 13.8,
+      "rot": 0,
+      "val": "100nF",
+      "parent_ref": "U2",
+      "parent": "U2.8 VDDIO 100nF decap"
+    },
+    {
+      "ref": "C15",
+      "x": 23.2,
+      "y": 9.2,
+      "rot": 0,
+      "val": "10pF_DNP",
+      "parent_ref": "J3",
+      "parent": "RF Pi shunt1 DNP inline U1.52->J3"
+    },
+    {
+      "ref": "C16",
+      "x": 20.4,
+      "y": 5.4,
+      "rot": 90,
+      "val": "10pF_DNP",
+      "parent_ref": "J3",
+      "parent": "RF Pi shunt2 DNP beside J3"
+    },
+    {
+      "ref": "C17",
+      "x": 48.2,
+      "y": 31.8,
+      "rot": 0,
+      "val": "1uF",
+      "parent_ref": "J4",
+      "parent": "J4 MIC bias 1uF to AGND above J4"
+    },
+    {
+      "ref": "C18",
+      "x": 48.2,
+      "y": 29.8,
+      "rot": 0,
+      "val": "100pF",
+      "parent_ref": "C17",
+      "parent": "J4 MIC bias 100pF RF bypass beside C17"
+    },
+    {
+      "ref": "C19",
+      "x": 30.2,
+      "y": 20.2,
+      "rot": 90,
+      "val": "100nF",
+      "parent_ref": "U1",
+      "parent": "U1.24 MIC_N 100pF"
+    },
+    {
+      "ref": "C2",
+      "x": 25.2,
+      "y": 10.0,
+      "rot": 90,
+      "val": "1uF",
+      "parent_ref": "U1",
+      "parent": "U1.51 VBAT 1uF"
+    },
+    {
+      "ref": "C20",
+      "x": 31.6,
+      "y": 20.2,
+      "rot": 90,
+      "val": "100nF",
+      "parent_ref": "U1",
+      "parent": "U1.25 MIC_P 100pF"
+    },
+    {
+      "ref": "C21",
+      "x": 18.8,
+      "y": 32.0,
+      "rot": 0,
+      "val": "10uF",
+      "parent_ref": "U3",
+      "parent": "U3.6 VBAT_PA 10uF bulk beside U3"
+    },
+    {
+      "ref": "C22",
+      "x": 18.0,
+      "y": 33.4,
+      "rot": 0,
+      "val": "1uF",
+      "parent_ref": "U3",
+      "parent": "U3.6 VBAT_PA 1uF decap beside U3"
+    },
+    {
+      "ref": "C23",
+      "x": 22.4,
+      "y": 21.4,
+      "rot": 90,
+      "val": "100nF",
+      "parent_ref": "U3",
+      "parent": "DAC_OUT 100nF AC couple into U3"
+    },
+    {
+      "ref": "C24",
+      "x": 21.0,
+      "y": 21.4,
+      "rot": 90,
+      "val": "100nF",
+      "parent_ref": "U3",
+      "parent": "PAM8302A IN- 100nF to AGND"
+    },
+    {
+      "ref": "C25",
+      "x": 30.2,
+      "y": 30.2,
+      "rot": 90,
+      "val": "10nF",
+      "parent_ref": "R15",
+      "parent": "AEC Stg1 10nF to main GND beside R15"
+    },
+    {
+      "ref": "C26",
+      "x": 31.8,
+      "y": 30.2,
+      "rot": 90,
+      "val": "10nF",
+      "parent_ref": "R16",
+      "parent": "AEC Stg1 10nF to main GND beside R16"
+    },
+    {
+      "ref": "C27",
+      "x": 33.4,
+      "y": 30.2,
+      "rot": 90,
+      "val": "1uF",
+      "parent_ref": "C25",
+      "parent": "AEC Stg1->2 1uF P"
+    },
+    {
+      "ref": "C28",
+      "x": 35.0,
+      "y": 30.2,
+      "rot": 90,
+      "val": "1uF",
+      "parent_ref": "C26",
+      "parent": "AEC Stg1->2 1uF N"
+    },
+    {
+      "ref": "C29",
+      "x": 37.4,
+      "y": 29.4,
+      "rot": 0,
+      "val": "2.2nF",
+      "parent_ref": "R19",
+      "parent": "AEC Stg2 diff 2.2nF parallel R19"
+    },
+    {
+      "ref": "C3",
+      "x": 26.6,
+      "y": 10.0,
+      "rot": 90,
+      "val": "1uF",
+      "parent_ref": "U1",
+      "parent": "U1.50 VDD_ANA 1uF"
+    },
+    {
+      "ref": "C30",
+      "x": 37.4,
+      "y": 24.6,
+      "rot": 0,
+      "val": "100nF",
+      "parent_ref": "R20",
+      "parent": "AEC AC couple 100nF P"
+    },
+    {
+      "ref": "C31",
+      "x": 37.4,
+      "y": 22.6,
+      "rot": 0,
+      "val": "100nF",
+      "parent_ref": "R21",
+      "parent": "AEC AC couple 100nF N"
+    },
+    {
+      "ref": "C4",
+      "x": 28.0,
+      "y": 10.0,
+      "rot": 90,
+      "val": "1uF",
+      "parent_ref": "U1",
+      "parent": "U1.49 VDDIO 1uF"
+    },
+    {
+      "ref": "C5",
+      "x": 29.4,
+      "y": 10.0,
+      "rot": 90,
+      "val": "1uF",
+      "parent_ref": "U1",
+      "parent": "U1.48 VDD_DIG 1uF"
+    },
+    {
+      "ref": "C6",
+      "x": 32.4,
+      "y": 12.0,
+      "rot": 0,
+      "val": "1uF",
+      "parent_ref": "U1",
+      "parent": "U1.36 VDDIO 1uF"
+    },
+    {
+      "ref": "C7",
+      "x": 32.4,
+      "y": 13.4,
+      "rot": 0,
+      "val": "1uF",
+      "parent_ref": "U1",
+      "parent": "U1.37 VDD_ANA 1uF"
+    },
+    {
+      "ref": "C8",
+      "x": 32.4,
+      "y": 18.0,
+      "rot": 0,
+      "val": "1uF",
+      "parent_ref": "U1",
+      "parent": "U1.28 AVDD_2V8 1uF"
+    },
+    {
+      "ref": "C9",
+      "x": 27.2,
+      "y": 20.2,
+      "rot": 90,
+      "val": "470nF",
+      "parent_ref": "U1",
+      "parent": "U1.19 VRA1 470nF"
+    },
+    {
+      "ref": "D1",
+      "x": 35.6,
+      "y": 3.0,
+      "rot": 0,
+      "val": "GREEN_STAT",
+      "parent_ref": "D1",
+      "parent": "GREEN_STAT LED"
+    },
+    {
+      "ref": "D2",
+      "x": 35.6,
+      "y": 7.0,
+      "rot": 0,
+      "val": "RED_NET",
+      "parent_ref": "D2",
+      "parent": "RED_NET LED"
+    },
+    {
+      "ref": "D3",
+      "x": 14.4,
+      "y": 6.8,
+      "rot": 0,
+      "val": "SMBJ5.0A",
+      "parent_ref": "J1",
+      "parent": "SMBJ5.0A TVS right below J1"
+    },
+    {
+      "ref": "FB1",
+      "x": 19.0,
+      "y": 28.8,
+      "rot": 90,
+      "val": "120R@100MHz_2A",
+      "parent_ref": "U3",
+      "parent": "U3.6 VBAT 120R 2A Murata bead beside U3"
+    },
+    {
+      "ref": "FID1",
+      "x": 8.0,
+      "y": 3.0,
+      "rot": 0,
+      "val": "FID_1MM",
+      "parent_ref": "FID1",
+      "parent": "SMT Fiducial TL"
+    },
+    {
+      "ref": "FID2",
+      "x": 32.8,
+      "y": 2.4,
+      "rot": 0,
+      "val": "FID_1MM",
+      "parent_ref": "FID2",
+      "parent": "SMT Fiducial Top-Mid-Right"
+    },
+    {
+      "ref": "FID3",
+      "x": 8.0,
+      "y": 35.0,
+      "rot": 0,
+      "val": "FID_1MM",
+      "parent_ref": "FID3",
+      "parent": "SMT Fiducial BL"
+    },
+    {
+      "ref": "H1",
+      "x": 3.0,
+      "y": 3.0,
+      "rot": 0,
+      "val": "M3_NPTH",
+      "parent_ref": "H1",
+      "parent": "Corner M3 TL"
+    },
+    {
+      "ref": "H2",
+      "x": 52.0,
+      "y": 3.0,
+      "rot": 0,
+      "val": "M3_NPTH",
+      "parent_ref": "H2",
+      "parent": "Corner M3 TR"
+    },
+    {
+      "ref": "H3",
+      "x": 52.0,
+      "y": 35.0,
+      "rot": 0,
+      "val": "M3_NPTH",
+      "parent_ref": "H3",
+      "parent": "Corner M3 BR"
+    },
+    {
+      "ref": "H4",
+      "x": 3.0,
+      "y": 35.0,
+      "rot": 0,
+      "val": "M3_NPTH",
+      "parent_ref": "H4",
+      "parent": "Corner M3 BL"
+    },
+    {
+      "ref": "J1",
+      "x": 12.4,
+      "y": 2.6,
+      "rot": 90,
+      "val": "PWR_3V6_4V2",
+      "parent_ref": "J1",
+      "parent": "3.6-4.2V Lab Power Input"
+    },
+    {
+      "ref": "J2",
+      "x": 8.0,
+      "y": 28.0,
+      "rot": 90,
+      "val": "BOOT_RECOVERY",
+      "parent_ref": "U2",
+      "parent": "Local 4P Boot Recovery right below U2"
+    },
+    {
+      "ref": "J3",
+      "x": 23.2,
+      "y": 3.0,
+      "rot": 0,
+      "val": "U.FL_50R",
+      "parent_ref": "J3",
+      "parent": "Hirose U.FL 50R coaxial port"
+    },
+    {
+      "ref": "J4",
+      "x": 42.2,
+      "y": 35.2,
+      "rot": 90,
+      "val": "MIC_ANALOG",
+      "parent_ref": "J4",
+      "parent": "Analog Electret MIC 2P header"
+    },
+    {
+      "ref": "J5",
+      "x": 21.4,
+      "y": 34.8,
+      "rot": 90,
+      "val": "SPK_8R_BTL",
+      "parent_ref": "U3",
+      "parent": "8R BTL Speaker right below U3"
+    },
+    {
+      "ref": "J6",
+      "x": 2.6,
+      "y": 15.0,
+      "rot": 0,
+      "val": "DBG_UART_SWD",
+      "parent_ref": "J6",
+      "parent": "1x6P UART0/SWD Debug on left edge"
+    },
+    {
+      "ref": "J7",
+      "x": 52.4,
+      "y": 11.4,
+      "rot": 0,
+      "val": "EXP_TWI_GPIO",
+      "parent_ref": "J7",
+      "parent": "1x6P TWI/GPIO Expansion on right edge"
+    },
+    {
+      "ref": "R1",
+      "x": 9.2,
+      "y": 6.8,
+      "rot": 90,
+      "val": "0R_IMEAS",
+      "parent_ref": "J1",
+      "parent": "0R_IMEAS current jumper right beside J1.1"
+    },
+    {
+      "ref": "R10",
+      "x": 42.2,
+      "y": 31.8,
+      "rot": 0,
+      "val": "2.2k",
+      "parent_ref": "J4",
+      "parent": "AVDD_2V8 MIC RC 2.2k above J4"
+    },
+    {
+      "ref": "R11",
+      "x": 45.2,
+      "y": 31.8,
+      "rot": 0,
+      "val": "1.1k",
+      "parent_ref": "J4",
+      "parent": "J4 MIC bias 1.1k above J4"
+    },
+    {
+      "ref": "R12",
+      "x": 24.0,
+      "y": 23.6,
+      "rot": 90,
+      "val": "51k",
+      "parent_ref": "U3",
+      "parent": "PA IN+ 51k into U3"
+    },
+    {
+      "ref": "R13",
+      "x": 22.6,
+      "y": 23.6,
+      "rot": 90,
+      "val": "51k",
+      "parent_ref": "U3",
+      "parent": "PA IN- 51k into U3"
+    },
+    {
+      "ref": "R14",
+      "x": 25.6,
+      "y": 25.6,
+      "rot": 0,
+      "val": "100k",
+      "parent_ref": "U3",
+      "parent": "U3.1 AMP_EN 100k PD"
+    },
+    {
+      "ref": "R15",
+      "x": 30.2,
+      "y": 32.8,
+      "rot": 90,
+      "val": "510R",
+      "parent_ref": "J5",
+      "parent": "AEC Stg1 SPK_P 510R right off J5"
+    },
+    {
+      "ref": "R16",
+      "x": 31.8,
+      "y": 32.8,
+      "rot": 90,
+      "val": "510R",
+      "parent_ref": "J5",
+      "parent": "AEC Stg1 SPK_N 510R right off J5"
+    },
+    {
+      "ref": "R17",
+      "x": 33.4,
+      "y": 27.4,
+      "rot": 90,
+      "val": "10k",
+      "parent_ref": "C27",
+      "parent": "AEC Stg2 10k P"
+    },
+    {
+      "ref": "R18",
+      "x": 35.0,
+      "y": 27.4,
+      "rot": 90,
+      "val": "10k",
+      "parent_ref": "C28",
+      "parent": "AEC Stg2 10k N"
+    },
+    {
+      "ref": "R19",
+      "x": 37.4,
+      "y": 27.4,
+      "rot": 0,
+      "val": "2k",
+      "parent_ref": "R17",
+      "parent": "AEC Stg2 diff 2k across P/N"
+    },
+    {
+      "ref": "R2",
+      "x": 35.6,
+      "y": 18.0,
+      "rot": 0,
+      "val": "0R_AGND",
+      "parent_ref": "C8",
+      "parent": "Single-point AGND-GND bridge beside C8"
+    },
+    {
+      "ref": "R20",
+      "x": 31.6,
+      "y": 23.4,
+      "rot": 90,
+      "val": "0R_AEC_P",
+      "parent_ref": "U1",
+      "parent": "0R FIT LINE_PHYS22 -> U1.22"
+    },
+    {
+      "ref": "R21",
+      "x": 30.0,
+      "y": 23.4,
+      "rot": 90,
+      "val": "0R_AEC_N",
+      "parent_ref": "U1",
+      "parent": "0R FIT LINE_PHYS21 -> U1.21"
+    },
+    {
+      "ref": "R22",
+      "x": 33.2,
+      "y": 23.4,
+      "rot": 90,
+      "val": "0R_SWAP_DNP",
+      "parent_ref": "R20",
+      "parent": "0R DNP swap LINE_PHYS21 beside R20"
+    },
+    {
+      "ref": "R23",
+      "x": 28.4,
+      "y": 23.4,
+      "rot": 90,
+      "val": "0R_SWAP_DNP",
+      "parent_ref": "R21",
+      "parent": "0R DNP swap LINE_PHYS22 beside R21"
+    },
+    {
+      "ref": "R24",
+      "x": 40.4,
+      "y": 11.6,
+      "rot": 90,
+      "val": "10k",
+      "parent_ref": "SW2",
+      "parent": "SW2 TALK 10k PU beside SW2"
+    },
+    {
+      "ref": "R25",
+      "x": 40.4,
+      "y": 18.8,
+      "rot": 90,
+      "val": "10k",
+      "parent_ref": "SW3",
+      "parent": "SW3 WAKE 10k PU beside SW3"
+    },
+    {
+      "ref": "R26",
+      "x": 40.4,
+      "y": 26.0,
+      "rot": 90,
+      "val": "10k",
+      "parent_ref": "SW4",
+      "parent": "SW4 MUTE 10k PU beside SW4"
+    },
+    {
+      "ref": "R27",
+      "x": 35.6,
+      "y": 5.0,
+      "rot": 0,
+      "val": "2.2k",
+      "parent_ref": "D1",
+      "parent": "D1 2.2k limit right below D1"
+    },
+    {
+      "ref": "R28",
+      "x": 35.6,
+      "y": 9.0,
+      "rot": 0,
+      "val": "2.2k",
+      "parent_ref": "D2",
+      "parent": "D2 2.2k limit right below D2"
+    },
+    {
+      "ref": "R3",
+      "x": 30.8,
+      "y": 10.0,
+      "rot": 90,
+      "val": "100k",
+      "parent_ref": "U1",
+      "parent": "U1.47 RESET_N 100k PU"
+    },
+    {
+      "ref": "R4",
+      "x": 32.4,
+      "y": 16.6,
+      "rot": 0,
+      "val": "10k",
+      "parent_ref": "U1",
+      "parent": "U1.27 PA23 TEST_PD 10k PD"
+    },
+    {
+      "ref": "R5",
+      "x": 19.6,
+      "y": 17.6,
+      "rot": 90,
+      "val": "22R",
+      "parent_ref": "U2",
+      "parent": "U1.9->U2.6 22R QSPI CLK inline"
+    },
+    {
+      "ref": "R6",
+      "x": 11.0,
+      "y": 23.2,
+      "rot": 90,
+      "val": "10k",
+      "parent_ref": "U2",
+      "parent": "U2.1 FLASH_CS_N 10k PU"
+    },
+    {
+      "ref": "R7",
+      "x": 12.4,
+      "y": 23.2,
+      "rot": 90,
+      "val": "10k",
+      "parent_ref": "U2",
+      "parent": "U2.3 FLASH_IO2 10k PU"
+    },
+    {
+      "ref": "R8",
+      "x": 13.8,
+      "y": 23.2,
+      "rot": 90,
+      "val": "10k",
+      "parent_ref": "U2",
+      "parent": "U2.7 FLASH_IO3 10k PU"
+    },
+    {
+      "ref": "R9",
+      "x": 23.2,
+      "y": 7.0,
+      "rot": 90,
+      "val": "0R_RF",
+      "parent_ref": "J3",
+      "parent": "RF Pi series 0R inline U1.52->J3"
+    },
+    {
+      "ref": "SW1",
+      "x": 42.4,
+      "y": 4.6,
+      "rot": 0,
+      "val": "RESET",
+      "parent_ref": "SW1",
+      "parent": "RESET tactile key top-right (horizontal)"
+    },
+    {
+      "ref": "SW2",
+      "x": 46.2,
+      "y": 11.6,
+      "rot": 0,
+      "val": "TALK",
+      "parent_ref": "SW2",
+      "parent": "TALK tactile key (horizontal)"
+    },
+    {
+      "ref": "SW3",
+      "x": 46.2,
+      "y": 18.8,
+      "rot": 0,
+      "val": "WAKE",
+      "parent_ref": "SW3",
+      "parent": "WAKE tactile key (horizontal)"
+    },
+    {
+      "ref": "SW4",
+      "x": 46.2,
+      "y": 26.0,
+      "rot": 0,
+      "val": "MUTE_SW",
+      "parent_ref": "SW4",
+      "parent": "MUTE tactile key (horizontal)"
+    },
+    {
+      "ref": "TP1",
+      "x": 6.8,
+      "y": 7.6,
+      "rot": 0,
+      "val": "TP_VBAT_IN",
+      "parent_ref": "J1",
+      "parent": "VBAT_IN test point"
+    },
+    {
+      "ref": "TP10",
+      "x": 29.4,
+      "y": 35.6,
+      "rot": 0,
+      "val": "TP_SPK_N",
+      "parent_ref": "J5",
+      "parent": "SPK_N test point beside J5.2"
+    },
+    {
+      "ref": "TP11",
+      "x": 38.0,
+      "y": 16.4,
+      "rot": 0,
+      "val": "TP_AEC_P",
+      "parent_ref": "C30",
+      "parent": "AEC_FILT_P probe"
+    },
+    {
+      "ref": "TP12",
+      "x": 37.8,
+      "y": 32.0,
+      "rot": 0,
+      "val": "TP_AEC_N",
+      "parent_ref": "C29",
+      "parent": "AEC_FILT_N probe"
+    },
+    {
+      "ref": "TP2",
+      "x": 12.2,
+      "y": 11.4,
+      "rot": 0,
+      "val": "TP_VBAT",
+      "parent_ref": "C1",
+      "parent": "VBAT test point beside C1"
+    },
+    {
+      "ref": "TP3",
+      "x": 6.8,
+      "y": 11.4,
+      "rot": 0,
+      "val": "TP_3V3",
+      "parent_ref": "TP3",
+      "parent": "VDDIO_3V3 test point"
+    },
+    {
+      "ref": "TP4",
+      "x": 26.2,
+      "y": 6.4,
+      "rot": 0,
+      "val": "TP_1V8",
+      "parent_ref": "C3",
+      "parent": "VDD_ANA_1V8 test point"
+    },
+    {
+      "ref": "TP5",
+      "x": 29.0,
+      "y": 6.4,
+      "rot": 0,
+      "val": "TP_1V1",
+      "parent_ref": "C5",
+      "parent": "VDD_DIG_1V1 test point"
+    },
+    {
+      "ref": "TP6",
+      "x": 51.4,
+      "y": 27.6,
+      "rot": 0,
+      "val": "TP_2V8",
+      "parent_ref": "TP6",
+      "parent": "AVDD_2V8 test point"
+    },
+    {
+      "ref": "TP7",
+      "x": 31.8,
+      "y": 6.4,
+      "rot": 0,
+      "val": "TP_GND",
+      "parent_ref": "TP7",
+      "parent": "GND probe reference"
+    },
+    {
+      "ref": "TP8",
+      "x": 51.4,
+      "y": 30.2,
+      "rot": 0,
+      "val": "TP_AGND",
+      "parent_ref": "TP8",
+      "parent": "AGND test point"
+    },
+    {
+      "ref": "TP9",
+      "x": 17.6,
+      "y": 35.8,
+      "rot": 0,
+      "val": "TP_SPK_P",
+      "parent_ref": "J5",
+      "parent": "SPK_P test point beside J5.1"
+    },
+    {
+      "ref": "U1",
+      "x": 27.2,
+      "y": 15.2,
+      "rot": 0,
+      "val": "XR872AT",
+      "parent_ref": "U1",
+      "parent": "XR872AT SoC Anchor"
+    },
+    {
+      "ref": "U2",
+      "x": 13.8,
+      "y": 18.6,
+      "rot": 0,
+      "val": "W25Q64JVSSIQ",
+      "parent_ref": "U1",
+      "parent": "W25Q64JVSSIQ facing U1 QSPI pins 9..14"
+    },
+    {
+      "ref": "U3",
+      "x": 23.4,
+      "y": 29.8,
+      "rot": 270,
+      "val": "PAM8302AASCR",
+      "parent_ref": "U1",
+      "parent": "PAM8302A Class-D PA directly under U1.18"
+    },
+    {
+      "ref": "Y1",
+      "x": 20.4,
+      "y": 12.8,
+      "rot": 90,
+      "val": "40MHz_12pF",
+      "parent_ref": "U1",
+      "parent": "40MHz XTAL hugging U1.1/2"
+    }
+  ],
+  "pads": {
+    "TP7.1": [
+      31.8,
+      6.4
+    ],
+    "TP5.1": [
+      29.0,
+      6.4
+    ],
+    "TP4.1": [
+      26.2,
+      6.4
+    ],
+    "TP3.1": [
+      6.8,
+      11.4
+    ],
+    "TP2.1": [
+      12.2,
+      11.4
+    ],
+    "TP1.1": [
+      6.8,
+      7.6
+    ],
+    "R26.1": [
+      40.4,
+      26.51
+    ],
+    "R26.2": [
+      40.4,
+      25.49
+    ],
+    "SW4.1": [
+      43.2,
+      24.125
+    ],
+    "SW4.2": [
+      43.2,
+      27.875
+    ],
+    "R25.1": [
+      40.4,
+      19.31
+    ],
+    "R25.2": [
+      40.4,
+      18.29
+    ],
+    "SW3.1": [
+      43.2,
+      16.925
+    ],
+    "SW3.2": [
+      43.2,
+      20.675
+    ],
+    "R24.1": [
+      40.4,
+      12.11
+    ],
+    "R24.2": [
+      40.4,
+      11.09
+    ],
+    "SW2.1": [
+      43.2,
+      9.725
+    ],
+    "SW2.2": [
+      43.2,
+      13.475
+    ],
+    "J7.1": [
+      52.4,
+      11.4
+    ],
+    "J7.2": [
+      52.4,
+      13.94
+    ],
+    "J7.3": [
+      52.4,
+      16.48
+    ],
+    "J7.4": [
+      52.4,
+      19.02
+    ],
+    "J7.5": [
+      52.4,
+      21.56
+    ],
+    "J7.6": [
+      52.4,
+      24.1
+    ],
+    "SW1.1": [
+      39.4,
+      2.725
+    ],
+    "SW1.2": [
+      39.4,
+      6.475
+    ],
+    "R28.1": [
+      35.09,
+      9.0
+    ],
+    "R28.2": [
+      36.11,
+      9.0
+    ],
+    "D2.1": [
+      34.812,
+      7.0
+    ],
+    "D2.2": [
+      36.388,
+      7.0
+    ],
+    "R27.1": [
+      35.09,
+      5.0
+    ],
+    "R27.2": [
+      36.11,
+      5.0
+    ],
+    "D1.1": [
+      34.812,
+      3.0
+    ],
+    "D1.2": [
+      36.388,
+      3.0
+    ],
+    "TP8.1": [
+      51.4,
+      30.2
+    ],
+    "TP6.1": [
+      51.4,
+      27.6
+    ],
+    "J4.1": [
+      42.2,
+      35.2
+    ],
+    "J4.2": [
+      44.74,
+      35.2
+    ],
+    "C18.1": [
+      47.72,
+      29.8
+    ],
+    "C18.2": [
+      48.68,
+      29.8
+    ],
+    "C17.1": [
+      47.72,
+      31.8
+    ],
+    "C17.2": [
+      48.68,
+      31.8
+    ],
+    "R11.1": [
+      44.69,
+      31.8
+    ],
+    "R11.2": [
+      45.71,
+      31.8
+    ],
+    "R10.1": [
+      41.69,
+      31.8
+    ],
+    "R10.2": [
+      42.71,
+      31.8
+    ],
+    "C20.1": [
+      31.6,
+      20.68
+    ],
+    "C20.2": [
+      31.6,
+      19.72
+    ],
+    "C19.1": [
+      30.2,
+      20.68
+    ],
+    "C19.2": [
+      30.2,
+      19.72
+    ],
+    "R22.1": [
+      33.2,
+      23.91
+    ],
+    "R22.2": [
+      33.2,
+      22.89
+    ],
+    "R20.1": [
+      31.6,
+      23.91
+    ],
+    "R20.2": [
+      31.6,
+      22.89
+    ],
+    "R21.1": [
+      30.0,
+      23.91
+    ],
+    "R21.2": [
+      30.0,
+      22.89
+    ],
+    "R23.1": [
+      28.4,
+      23.91
+    ],
+    "R23.2": [
+      28.4,
+      22.89
+    ],
+    "TP12.1": [
+      37.8,
+      32.0
+    ],
+    "TP11.1": [
+      38.0,
+      16.4
+    ],
+    "C31.1": [
+      36.92,
+      22.6
+    ],
+    "C31.2": [
+      37.88,
+      22.6
+    ],
+    "C30.1": [
+      36.92,
+      24.6
+    ],
+    "C30.2": [
+      37.88,
+      24.6
+    ],
+    "C29.1": [
+      36.92,
+      29.4
+    ],
+    "C29.2": [
+      37.88,
+      29.4
+    ],
+    "R19.1": [
+      36.89,
+      27.4
+    ],
+    "R19.2": [
+      37.91,
+      27.4
+    ],
+    "R18.1": [
+      35.0,
+      27.91
+    ],
+    "R18.2": [
+      35.0,
+      26.89
+    ],
+    "R17.1": [
+      33.4,
+      27.91
+    ],
+    "R17.2": [
+      33.4,
+      26.89
+    ],
+    "C28.1": [
+      35.0,
+      30.68
+    ],
+    "C28.2": [
+      35.0,
+      29.72
+    ],
+    "C27.1": [
+      33.4,
+      30.68
+    ],
+    "C27.2": [
+      33.4,
+      29.72
+    ],
+    "C26.1": [
+      31.8,
+      30.68
+    ],
+    "C26.2": [
+      31.8,
+      29.72
+    ],
+    "C25.1": [
+      30.2,
+      30.68
+    ],
+    "C25.2": [
+      30.2,
+      29.72
+    ],
+    "R16.1": [
+      31.8,
+      33.31
+    ],
+    "R16.2": [
+      31.8,
+      32.29
+    ],
+    "R15.1": [
+      30.2,
+      33.31
+    ],
+    "R15.2": [
+      30.2,
+      32.29
+    ],
+    "TP10.1": [
+      29.4,
+      35.6
+    ],
+    "TP9.1": [
+      17.6,
+      35.8
+    ],
+    "J5.1": [
+      21.4,
+      34.8
+    ],
+    "J5.2": [
+      23.94,
+      34.8
+    ],
+    "C22.1": [
+      17.52,
+      33.4
+    ],
+    "C22.2": [
+      18.48,
+      33.4
+    ],
+    "C21.1": [
+      18.025,
+      32.0
+    ],
+    "C21.2": [
+      19.575,
+      32.0
+    ],
+    "FB1.1": [
+      19.0,
+      29.587
+    ],
+    "FB1.2": [
+      19.0,
+      28.012
+    ],
+    "U3.1": [
+      24.375,
+      27.688
+    ],
+    "U3.2": [
+      23.725,
+      27.688
+    ],
+    "U3.3": [
+      23.075,
+      27.688
+    ],
+    "U3.4": [
+      22.425,
+      27.688
+    ],
+    "U3.5": [
+      22.425,
+      31.913
+    ],
+    "U3.6": [
+      23.075,
+      31.913
+    ],
+    "U3.7": [
+      23.725,
+      31.913
+    ],
+    "U3.8": [
+      24.375,
+      31.913
+    ],
+    "R14.1": [
+      25.09,
+      25.6
+    ],
+    "R14.2": [
+      26.11,
+      25.6
+    ],
+    "R13.1": [
+      22.6,
+      24.11
+    ],
+    "R13.2": [
+      22.6,
+      23.09
+    ],
+    "R12.1": [
+      24.0,
+      24.11
+    ],
+    "R12.2": [
+      24.0,
+      23.09
+    ],
+    "C24.1": [
+      21.0,
+      21.88
+    ],
+    "C24.2": [
+      21.0,
+      20.92
+    ],
+    "C23.1": [
+      22.4,
+      21.88
+    ],
+    "C23.2": [
+      22.4,
+      20.92
+    ],
+    "C10.1": [
+      28.6,
+      20.68
+    ],
+    "C10.2": [
+      28.6,
+      19.72
+    ],
+    "C9.1": [
+      27.2,
+      20.68
+    ],
+    "C9.2": [
+      27.2,
+      19.72
+    ],
+    "J6.1": [
+      2.6,
+      15.0
+    ],
+    "J6.2": [
+      2.6,
+      17.54
+    ],
+    "J6.3": [
+      2.6,
+      20.08
+    ],
+    "J6.4": [
+      2.6,
+      22.62
+    ],
+    "J6.5": [
+      2.6,
+      25.16
+    ],
+    "J6.6": [
+      2.6,
+      27.7
+    ],
+    "J2.1": [
+      8.0,
+      28.0
+    ],
+    "J2.2": [
+      10.54,
+      28.0
+    ],
+    "J2.3": [
+      13.08,
+      28.0
+    ],
+    "J2.4": [
+      15.62,
+      28.0
+    ],
+    "R8.1": [
+      13.8,
+      23.71
+    ],
+    "R8.2": [
+      13.8,
+      22.69
+    ],
+    "R7.1": [
+      12.4,
+      23.71
+    ],
+    "R7.2": [
+      12.4,
+      22.69
+    ],
+    "R6.1": [
+      11.0,
+      23.71
+    ],
+    "R6.2": [
+      11.0,
+      22.69
+    ],
+    "R5.1": [
+      19.6,
+      18.11
+    ],
+    "R5.2": [
+      19.6,
+      17.09
+    ],
+    "C14.1": [
+      15.52,
+      13.8
+    ],
+    "C14.2": [
+      16.48,
+      13.8
+    ],
+    "U2.1": [
+      10.213,
+      16.695
+    ],
+    "U2.2": [
+      10.213,
+      17.965
+    ],
+    "U2.3": [
+      10.213,
+      19.235
+    ],
+    "U2.4": [
+      10.213,
+      20.505
+    ],
+    "U2.5": [
+      17.387,
+      20.505
+    ],
+    "U2.6": [
+      17.387,
+      19.235
+    ],
+    "U2.7": [
+      17.387,
+      17.965
+    ],
+    "U2.8": [
+      17.387,
+      16.695
+    ],
+    "C1.1": [
+      8.425,
+      9.6
+    ],
+    "C1.2": [
+      9.975,
+      9.6
+    ],
+    "R1.1": [
+      9.2,
+      7.31
+    ],
+    "R1.2": [
+      9.2,
+      6.29
+    ],
+    "D3.1": [
+      12.25,
+      6.8
+    ],
+    "D3.2": [
+      16.55,
+      6.8
+    ],
+    "J1.1": [
+      12.4,
+      2.6
+    ],
+    "J1.2": [
+      14.94,
+      2.6
+    ],
+    "C12.1": [
+      19.92,
+      15.6
+    ],
+    "C12.2": [
+      20.88,
+      15.6
+    ],
+    "C13.1": [
+      19.92,
+      10.0
+    ],
+    "C13.2": [
+      20.88,
+      10.0
+    ],
+    "Y1.1": [
+      21.25,
+      13.9
+    ],
+    "Y1.2": [
+      21.25,
+      11.7
+    ],
+    "Y1.3": [
+      19.55,
+      11.7
+    ],
+    "Y1.4": [
+      19.55,
+      13.9
+    ],
+    "J3.1": [
+      21.675,
+      3.0
+    ],
+    "J3.2": [
+      23.2,
+      1.525
+    ],
+    "C16.1": [
+      20.4,
+      5.88
+    ],
+    "C16.2": [
+      20.4,
+      4.92
+    ],
+    "R9.1": [
+      23.2,
+      7.51
+    ],
+    "R9.2": [
+      23.2,
+      6.49
+    ],
+    "C15.1": [
+      22.72,
+      9.2
+    ],
+    "C15.2": [
+      23.68,
+      9.2
+    ],
+    "R2.1": [
+      35.09,
+      18.0
+    ],
+    "R2.2": [
+      36.11,
+      18.0
+    ],
+    "C8.1": [
+      31.92,
+      18.0
+    ],
+    "C8.2": [
+      32.88,
+      18.0
+    ],
+    "R4.1": [
+      31.89,
+      16.6
+    ],
+    "R4.2": [
+      32.91,
+      16.6
+    ],
+    "C7.1": [
+      31.92,
+      13.4
+    ],
+    "C7.2": [
+      32.88,
+      13.4
+    ],
+    "C6.1": [
+      31.92,
+      12.0
+    ],
+    "C6.2": [
+      32.88,
+      12.0
+    ],
+    "C11.1": [
+      32.2,
+      9.52
+    ],
+    "C11.2": [
+      32.2,
+      10.48
+    ],
+    "R3.1": [
+      30.8,
+      10.51
+    ],
+    "R3.2": [
+      30.8,
+      9.49
+    ],
+    "C5.1": [
+      29.4,
+      10.48
+    ],
+    "C5.2": [
+      29.4,
+      9.52
+    ],
+    "C4.1": [
+      28.0,
+      10.48
+    ],
+    "C4.2": [
+      28.0,
+      9.52
+    ],
+    "C3.1": [
+      26.6,
+      10.48
+    ],
+    "C3.2": [
+      26.6,
+      9.52
+    ],
+    "C2.1": [
+      25.2,
+      10.48
+    ],
+    "C2.2": [
+      25.2,
+      9.52
+    ],
+    "U1.1": [
+      24.238,
+      12.8
+    ],
+    "U1.2": [
+      24.238,
+      13.2
+    ],
+    "U1.3": [
+      24.238,
+      13.6
+    ],
+    "U1.4": [
+      24.238,
+      14.0
+    ],
+    "U1.5": [
+      24.238,
+      14.4
+    ],
+    "U1.6": [
+      24.238,
+      14.8
+    ],
+    "U1.7": [
+      24.238,
+      15.2
+    ],
+    "U1.8": [
+      24.238,
+      15.6
+    ],
+    "U1.9": [
+      24.238,
+      16.0
+    ],
+    "U1.10": [
+      24.238,
+      16.4
+    ],
+    "U1.11": [
+      24.238,
+      16.8
+    ],
+    "U1.12": [
+      24.238,
+      17.2
+    ],
+    "U1.13": [
+      24.238,
+      17.6
+    ],
+    "U1.14": [
+      24.8,
+      18.163
+    ],
+    "U1.15": [
+      25.2,
+      18.163
+    ],
+    "U1.16": [
+      25.6,
+      18.163
+    ],
+    "U1.17": [
+      26.0,
+      18.163
+    ],
+    "U1.18": [
+      26.4,
+      18.163
+    ],
+    "U1.19": [
+      26.8,
+      18.163
+    ],
+    "U1.20": [
+      27.2,
+      18.163
+    ],
+    "U1.21": [
+      27.6,
+      18.163
+    ],
+    "U1.22": [
+      28.0,
+      18.163
+    ],
+    "U1.23": [
+      28.4,
+      18.163
+    ],
+    "U1.24": [
+      28.8,
+      18.163
+    ],
+    "U1.25": [
+      29.2,
+      18.163
+    ],
+    "U1.26": [
+      29.6,
+      18.163
+    ],
+    "U1.27": [
+      30.163,
+      17.6
+    ],
+    "U1.28": [
+      30.163,
+      17.2
+    ],
+    "U1.29": [
+      30.163,
+      16.8
+    ],
+    "U1.30": [
+      30.163,
+      16.4
+    ],
+    "U1.31": [
+      30.163,
+      16.0
+    ],
+    "U1.32": [
+      30.163,
+      15.6
+    ],
+    "U1.33": [
+      30.163,
+      15.2
+    ],
+    "U1.34": [
+      30.163,
+      14.8
+    ],
+    "U1.35": [
+      30.163,
+      14.4
+    ],
+    "U1.36": [
+      30.163,
+      14.0
+    ],
+    "U1.37": [
+      30.163,
+      13.6
+    ],
+    "U1.38": [
+      30.163,
+      13.2
+    ],
+    "U1.39": [
+      30.163,
+      12.8
+    ],
+    "U1.40": [
+      29.6,
+      12.238
+    ],
+    "U1.41": [
+      29.2,
+      12.238
+    ],
+    "U1.42": [
+      28.8,
+      12.238
+    ],
+    "U1.43": [
+      28.4,
+      12.238
+    ],
+    "U1.44": [
+      28.0,
+      12.238
+    ],
+    "U1.45": [
+      27.6,
+      12.238
+    ],
+    "U1.46": [
+      27.2,
+      12.238
+    ],
+    "U1.47": [
+      26.8,
+      12.238
+    ],
+    "U1.48": [
+      26.4,
+      12.238
+    ],
+    "U1.49": [
+      26.0,
+      12.238
+    ],
+    "U1.50": [
+      25.6,
+      12.238
+    ],
+    "U1.51": [
+      25.2,
+      12.238
+    ],
+    "U1.52": [
+      24.8,
+      12.238
+    ],
+    "U1.53": [
+      27.2,
+      15.2
+    ]
+  },
+  "nets": {
+    "C16.1": "/02_SoC_Flash_Clock_RF/RF_PORT",
+    "J3.1": "/02_SoC_Flash_Clock_RF/RF_PORT",
+    "R9.2": "/02_SoC_Flash_Clock_RF/RF_PORT",
+    "C31.2": "/03_Audio_PA_AEC_LPF/AEC_AC_N",
+    "R21.1": "/03_Audio_PA_AEC_LPF/AEC_AC_N",
+    "R23.1": "/03_Audio_PA_AEC_LPF/AEC_AC_N",
+    "C30.2": "/03_Audio_PA_AEC_LPF/AEC_AC_P",
+    "R20.1": "/03_Audio_PA_AEC_LPF/AEC_AC_P",
+    "R22.1": "/03_Audio_PA_AEC_LPF/AEC_AC_P",
+    "C29.2": "/03_Audio_PA_AEC_LPF/AEC_FILT_N",
+    "C31.1": "/03_Audio_PA_AEC_LPF/AEC_FILT_N",
+    "R18.2": "/03_Audio_PA_AEC_LPF/AEC_FILT_N",
+    "R19.2": "/03_Audio_PA_AEC_LPF/AEC_FILT_N",
+    "TP12.1": "/03_Audio_PA_AEC_LPF/AEC_FILT_N",
+    "C29.1": "/03_Audio_PA_AEC_LPF/AEC_FILT_P",
+    "C30.1": "/03_Audio_PA_AEC_LPF/AEC_FILT_P",
+    "R17.2": "/03_Audio_PA_AEC_LPF/AEC_FILT_P",
+    "R19.1": "/03_Audio_PA_AEC_LPF/AEC_FILT_P",
+    "TP11.1": "/03_Audio_PA_AEC_LPF/AEC_FILT_P",
+    "C28.2": "/03_Audio_PA_AEC_LPF/AEC_MID_N",
+    "R18.1": "/03_Audio_PA_AEC_LPF/AEC_MID_N",
+    "C27.2": "/03_Audio_PA_AEC_LPF/AEC_MID_P",
+    "R17.1": "/03_Audio_PA_AEC_LPF/AEC_MID_P",
+    "C26.1": "/03_Audio_PA_AEC_LPF/AEC_STG1_N",
+    "C28.1": "/03_Audio_PA_AEC_LPF/AEC_STG1_N",
+    "R16.2": "/03_Audio_PA_AEC_LPF/AEC_STG1_N",
+    "C25.1": "/03_Audio_PA_AEC_LPF/AEC_STG1_P",
+    "C27.1": "/03_Audio_PA_AEC_LPF/AEC_STG1_P",
+    "R15.2": "/03_Audio_PA_AEC_LPF/AEC_STG1_P",
+    "C24.2": "/03_Audio_PA_AEC_LPF/AMP_AC_N",
+    "R13.1": "/03_Audio_PA_AEC_LPF/AMP_AC_N",
+    "R13.2": "/03_Audio_PA_AEC_LPF/AMP_IN_N",
+    "U3.4": "/03_Audio_PA_AEC_LPF/AMP_IN_N",
+    "R12.2": "/03_Audio_PA_AEC_LPF/AMP_IN_P",
+    "U3.3": "/03_Audio_PA_AEC_LPF/AMP_IN_P",
+    "C23.2": "/03_Audio_PA_AEC_LPF/DAC_AC",
+    "R12.1": "/03_Audio_PA_AEC_LPF/DAC_AC",
+    "C17.1": "/03_Audio_PA_AEC_LPF/MIC_BIAS_RC",
+    "R10.2": "/03_Audio_PA_AEC_LPF/MIC_BIAS_RC",
+    "R11.1": "/03_Audio_PA_AEC_LPF/MIC_BIAS_RC",
+    "C18.1": "/03_Audio_PA_AEC_LPF/MIC_BIAS_SIG",
+    "C19.1": "/03_Audio_PA_AEC_LPF/MIC_BIAS_SIG",
+    "J4.1": "/03_Audio_PA_AEC_LPF/MIC_BIAS_SIG",
+    "R11.2": "/03_Audio_PA_AEC_LPF/MIC_BIAS_SIG",
+    "C21.1": "/03_Audio_PA_AEC_LPF/VBAT_PA",
+    "C22.1": "/03_Audio_PA_AEC_LPF/VBAT_PA",
+    "FB1.2": "/03_Audio_PA_AEC_LPF/VBAT_PA",
+    "U3.6": "/03_Audio_PA_AEC_LPF/VBAT_PA",
+    "D2.2": "/04_Debug_UI_Expansion_Mech/LED_NET_A",
+    "R28.2": "/04_Debug_UI_Expansion_Mech/LED_NET_A",
+    "D1.2": "/04_Debug_UI_Expansion_Mech/LED_STAT_A",
+    "R27.2": "/04_Debug_UI_Expansion_Mech/LED_STAT_A",
+    "C10.2": "AGND",
+    "C17.2": "AGND",
+    "C18.2": "AGND",
+    "C20.1": "AGND",
+    "C24.1": "AGND",
+    "C8.2": "AGND",
+    "C9.2": "AGND",
+    "J4.2": "AGND",
+    "R2.1": "AGND",
+    "TP8.1": "AGND",
+    "U1.23": "AGND",
+    "R14.1": "AMP_EN",
+    "U1.43": "AMP_EN",
+    "U3.1": "AMP_EN",
+    "C8.1": "AVDD_2V8",
+    "R10.1": "AVDD_2V8",
+    "TP6.1": "AVDD_2V8",
+    "U1.26": "AVDD_2V8",
+    "C23.1": "DAC_OUT",
+    "U1.18": "DAC_OUT",
+    "J7.5": "EXP_PA21",
+    "U1.29": "EXP_PA21",
+    "J7.6": "EXP_PA22",
+    "U1.28": "EXP_PA22",
+    "R5.2": "FLASH_CLK",
+    "U2.6": "FLASH_CLK",
+    "R5.1": "FLASH_CLK_MCU",
+    "U1.10": "FLASH_CLK_MCU",
+    "R6.2": "FLASH_CS_N",
+    "U1.14": "FLASH_CS_N",
+    "U2.1": "FLASH_CS_N",
+    "U1.9": "FLASH_IO0",
+    "U2.5": "FLASH_IO0",
+    "U1.12": "FLASH_IO1",
+    "U2.2": "FLASH_IO1",
+    "J2.1": "FLASH_IO2_BOOT2",
+    "R7.2": "FLASH_IO2_BOOT2",
+    "U1.13": "FLASH_IO2_BOOT2",
+    "U2.3": "FLASH_IO2_BOOT2",
+    "J2.2": "FLASH_IO3_BOOT3",
+    "R8.2": "FLASH_IO3_BOOT3",
+    "U1.11": "FLASH_IO3_BOOT3",
+    "U2.7": "FLASH_IO3_BOOT3",
+    "C1.2": "GND",
+    "C11.2": "GND",
+    "C12.2": "GND",
+    "C13.2": "GND",
+    "C14.2": "GND",
+    "C15.2": "GND",
+    "C16.2": "GND",
+    "C2.2": "GND",
+    "C21.2": "GND",
+    "C22.2": "GND",
+    "C25.2": "GND",
+    "C26.2": "GND",
+    "C3.2": "GND",
+    "C4.2": "GND",
+    "C5.2": "GND",
+    "C6.2": "GND",
+    "C7.2": "GND",
+    "D1.1": "GND",
+    "D2.1": "GND",
+    "D3.2": "GND",
+    "J1.2": "GND",
+    "J2.3": "GND",
+    "J2.4": "GND",
+    "J3.2": "GND",
+    "J6.1": "GND",
+    "J6.6": "GND",
+    "J7.1": "GND",
+    "R14.2": "GND",
+    "R2.2": "GND",
+    "R4.2": "GND",
+    "SW1.2": "GND",
+    "SW2.2": "GND",
+    "SW3.2": "GND",
+    "SW4.2": "GND",
+    "TP7.1": "GND",
+    "U1.53": "GND",
+    "U2.4": "GND",
+    "U3.7": "GND",
+    "Y1.2": "GND",
+    "Y1.4": "GND",
+    "R28.1": "LED_NET",
+    "U1.7": "LED_NET",
+    "R27.1": "LED_STAT",
+    "U1.6": "LED_STAT",
+    "R21.2": "LINE_PHYS21",
+    "R22.2": "LINE_PHYS21",
+    "U1.21": "LINE_PHYS21",
+    "R20.2": "LINE_PHYS22",
+    "R23.2": "LINE_PHYS22",
+    "U1.22": "LINE_PHYS22",
+    "R26.2": "MIC_MUTE_N",
+    "SW4.1": "MIC_MUTE_N",
+    "U1.34": "MIC_MUTE_N",
+    "C20.2": "MIC_N",
+    "U1.24": "MIC_N",
+    "C19.2": "MIC_P",
+    "U1.25": "MIC_P",
+    "C11.1": "RESET_N",
+    "J6.5": "RESET_N",
+    "R3.2": "RESET_N",
+    "SW1.1": "RESET_N",
+    "U1.47": "RESET_N",
+    "C15.1": "RF_SOC",
+    "R9.1": "RF_SOC",
+    "U1.52": "RF_SOC",
+    "J5.2": "SPK_N",
+    "R16.1": "SPK_N",
+    "TP10.1": "SPK_N",
+    "U3.8": "SPK_N",
+    "J5.1": "SPK_P",
+    "R15.1": "SPK_P",
+    "TP9.1": "SPK_P",
+    "U3.5": "SPK_P",
+    "R24.2": "TALK_N",
+    "SW2.1": "TALK_N",
+    "U1.5": "TALK_N",
+    "R4.1": "TEST_PD",
+    "U1.27": "TEST_PD",
+    "J7.3": "TWI_SCL",
+    "U1.31": "TWI_SCL",
+    "J7.4": "TWI_SDA",
+    "U1.30": "TWI_SDA",
+    "J6.4": "UART0_RX_SWCLK",
+    "U1.4": "UART0_RX_SWCLK",
+    "J6.3": "UART0_TX_SWDIO",
+    "U1.3": "UART0_TX_SWDIO",
+    "C1.1": "VBAT",
+    "C2.1": "VBAT",
+    "FB1.1": "VBAT",
+    "R1.2": "VBAT",
+    "R3.1": "VBAT",
+    "TP2.1": "VBAT",
+    "U1.51": "VBAT",
+    "D3.1": "VBAT_IN",
+    "J1.1": "VBAT_IN",
+    "R1.1": "VBAT_IN",
+    "TP1.1": "VBAT_IN",
+    "C14.1": "VDDIO_3V3",
+    "C4.1": "VDDIO_3V3",
+    "C6.1": "VDDIO_3V3",
+    "J6.2": "VDDIO_3V3",
+    "J7.2": "VDDIO_3V3",
+    "R24.1": "VDDIO_3V3",
+    "R25.1": "VDDIO_3V3",
+    "R26.1": "VDDIO_3V3",
+    "R6.1": "VDDIO_3V3",
+    "R7.1": "VDDIO_3V3",
+    "R8.1": "VDDIO_3V3",
+    "TP3.1": "VDDIO_3V3",
+    "U1.36": "VDDIO_3V3",
+    "U1.49": "VDDIO_3V3",
+    "U2.8": "VDDIO_3V3",
+    "C3.1": "VDD_ANA_1V8",
+    "C7.1": "VDD_ANA_1V8",
+    "TP4.1": "VDD_ANA_1V8",
+    "U1.37": "VDD_ANA_1V8",
+    "U1.50": "VDD_ANA_1V8",
+    "C5.1": "VDD_DIG_1V1",
+    "TP5.1": "VDD_DIG_1V1",
+    "U1.48": "VDD_DIG_1V1",
+    "C9.1": "VRA1",
+    "U1.20": "VRA1",
+    "C10.1": "VRA2",
+    "U1.19": "VRA2",
+    "R25.2": "WAKE_N",
+    "SW3.1": "WAKE_N",
+    "U1.35": "WAKE_N",
+    "C12.1": "XTAL1",
+    "U1.2": "XTAL1",
+    "Y1.1": "XTAL1",
+    "C13.1": "XTAL2",
+    "U1.1": "XTAL2",
+    "Y1.3": "XTAL2",
+    "U1.46": "unconnected-(U1-LXTAL1{slash}PA12-Pad46)",
+    "U1.45": "unconnected-(U1-LXTAL2{slash}PA13-Pad45)",
+    "U1.33": "unconnected-(U1-PA06-Pad33)",
+    "U1.32": "unconnected-(U1-PA07-Pad32)",
+    "U1.41": "unconnected-(U1-PA08-Pad41)",
+    "U1.40": "unconnected-(U1-PA09-Pad40)",
+    "U1.39": "unconnected-(U1-PA10-Pad39)",
+    "U1.38": "unconnected-(U1-PA11-Pad38)",
+    "U1.44": "unconnected-(U1-PA14-Pad44)",
+    "U1.42": "unconnected-(U1-PA16-Pad42)",
+    "U1.8": "unconnected-(U1-PA18{slash}PA03-Pad8)",
+    "U1.15": "unconnected-(U1-PB16-Pad15)",
+    "U1.16": "unconnected-(U1-PB17-Pad16)",
+    "U1.17": "unconnected-(U1-PB18-Pad17)",
+    "U3.2": "unconnected-(U3-NC-Pad2)"
+  }
+}
