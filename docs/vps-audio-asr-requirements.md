@@ -215,7 +215,7 @@ VPS 同事完成后至少提供以下证据
 | 5 | 已提供 | `test_audio_asr_failures`（408 / 502）、`test_audio_model_unavailable`（502）、`test_audio_body_timeout`（408） |
 | 6 | 已提供 | `test_sequential_requests_keep_session_and_seq`（30 次） |
 | 7 | 已提供 | `test_logs_have_no_token_or_audio` |
-| 8 | 未执行 | 需在 VPS 上部署（`deploy_vps.sh`）后取证 |
+| 8 | 已提供 | 2026-12-27 网关 0.2 部署到 VPS（`products/linux-buddy/vps-gateway/deploy/bootstrap.sh`）；每次部署都会重启服务并经公网 Caddy 路径跑 `deploy/selfcheck.py`，记录在 `journalctl -u voice-buddy-deploy` |
 | 9 | 部分 | 开发机单次实测：16 kHz 2.0 s、8 kHz 1.9 s（ASR 0.4–1.0 s，模型 0.9–1.6 s）；P50/P95、识别率与成本需上线后统计 |
 
 ## 10. 不在本次交接范围

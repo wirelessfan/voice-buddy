@@ -554,7 +554,15 @@ class RealtimeSession(Protocol):                                # P3
 
 ### 10.1 部署
 
-P0 保持现状：`deploy_vps.sh` 安装到 `/opt/voice-buddy-gateway`，`voice-buddy-gateway.service` 以专用用户运行，密钥在 `/etc/voice-buddy/gateway.env`。
+P0 部署（`[实测]` 2026-12-27 上线，VPS `123.56.217.104`，Ubuntu 24.04 / 2 vCPU / 1.6 GB）：`deploy_vps.sh` 安装到 `/opt/voice-buddy-gateway`，`voice-buddy-gateway.service` 以专用用户运行，密钥在 `/etc/voice-buddy/gateway.env`（已存在的 env 文件部署时不会改动）。
+
+持续部署采用**拉取模型**（`products/linux-buddy/vps-gateway/deploy/`，已上线）：VPS 上的 `voice-buddy-deploy.timer` 每 2 分钟 `git fetch` `main`；只有头提交变化且改到运行时文件（`voice_gateway.py`、`deploy_vps.sh`、unit、`deploy/`）才动作；该提交的全部 GitHub check run 成功后才部署；先在 VPS 上跑单元测试，再安装、重启、等 `/healthz`、经公网 Caddy 路径跑 `selfcheck.py`；任一步失败即回滚到上一版，且不重试该提交。GitHub 侧不放任何密钥（仓库公开，VPS 只拉不推），因此不依赖 GitHub → VPS 的入站 SSH。文档、测试、探测脚本的改动只记录、不重启。状态在 `/var/lib/voice-buddy-deploy`，日志看 `journalctl -u voice-buddy-deploy`。
+
+**QEMU 在 VPS 上自回归（下一步，未实现）**：目标是同一台 VPS 上用 `qemu-system-arm -M xr872` 跑设备固件，经 QEMU 用户态网络直接访问 `127.0.0.1:18082`（客户机里是 `10.0.2.2`），由同一个 timer 在每次部署后执行，形成「提交 → CI → 部署 → 设备固件回归」闭环。现状与缺口：
+
+1. 定制 QEMU 只有 Windows 构建（`tools/xr872-qemu-portable.zip`），源码在 `wirelessfan/qemu-ext`；VPS 内存 1.6 GB 不适合编译，需在 GitHub Actions 构建 Linux x86_64 版并作为 Release 资产发布，VPS 下载使用。
+2. 固件要用 xradio SDK + arm-none-eabi 重编译；`tools/` 里已有 GCC 10 工具链包，SDK 需在 CI 中从 Gitee 获取或做镜像。
+3. 固件网络自测（`qtest_net.c`）目前发 OpenAI 形状的 mock 报文并判 `pong`，要改为 P0 的 `chat` 信封、携带设备 token、判 `chat_result`，并追加内嵌 ADPCM 样本上传 `/v1/audio` 判 `voice_result`；QEMU README 写的 `MOCK_AI_UPSTREAM` 透传模式在仓库代码里并不存在（G7）。
 
 生产 HTTPS 的 Caddy 站点（替换现有 `:80` 站点；P1 路由一并给出）：
 
@@ -774,8 +782,9 @@ Key 文件放在仓库外，一行 `sk-ws-…`；脚本只读取不打印。每�
 | `/v1/chat` 的 `seq:-1`（G3） | `[实测]` 0.1 返回 200；0.2 起返回 400 |
 | `/v1/audio` 真实上游（`qwen-audio-3.1-asr-flash-message` + `qwen3.8-flash`，按量付费 Key） | `[实测]` 16 kHz 与 8 kHz 均返回 `voice_result`，文本与原文一致，1.9–2.0 s |
 | IMA ADPCM 半字节顺序 | `[实测]` `audioop` 为高半字节在前；错序解码平均样本误差 16324（满幅 32767），网关已按此定稿并回写协议 §2.1 |
-| `.github/workflows/vps-gateway.yml` | `未执行`（推送后由 GitHub 触发） |
-| 部署到 VPS、systemd 重启后健康检查（交接约定 §9 第 8 条） | `未执行` |
+| `.github/workflows/vps-gateway.yml` | `[实测]` push 触发，unit（3.12 / 3.13）与 deploy-kit 均 success |
+| 部署到 VPS、重启后健康检查（交接约定 §9 第 8 条） | `[实测]` 2026-12-27 网关 0.2 上线 `123.56.217.104`（经 `deploy/bootstrap.sh`），`deploy_vps.sh` 重启服务后 `/healthz` 正常，从开发机经公网 IP 跑 `selfcheck.py` 6 过 1 跳过（匿名模式） |
+| 持续部署（pull 模型，§10.1） | `[实测]` 2026-12-27 由 timer 自动完成三次更新（`a95dc28`、`b4babf3`、`fb80397`）：各自在 `main` 的 CI 变绿后两分钟内部署，每次只重启网关一次，公网自检通过；VPS → GitHub 链路不稳（TLS 中断、连接超时）时自动等下一拍 |
 | Token Plan 端点 `GET /models` | `[实测]` 200，25 模型，含 3 个 `qwen-audio-3.0-*` |
 | `chat/completions` + `tools`（`qwen3.8-flash` / `qwen3.7-plus`） | `[实测]` 200，正确 `tool_calls`；默认带 `reasoning_content` |
 | 通用 DashScope 端点 + 套餐 Key | `[实测]` 401 `invalid_api_key` |
