@@ -19,6 +19,7 @@ import socket
 import struct
 import sys
 import threading
+import time
 import unittest
 import warnings
 
@@ -390,6 +391,11 @@ class GatewayTestCase(unittest.TestCase):
             with self.base(VB_MODEL_API_KEY="unit-model-key"):
                 self.audio(adpcm)
                 self.audio(adpcm, **{"X-VB-Codec": "pcm"})
+                # the gateway logs a request after answering it, so the server thread
+                # can still be about to write when the client is done: wait for the line
+                deadline = time.monotonic() + 5
+                while time.monotonic() < deadline and not any("status=400 error=bad_audio_request" in r for r in records):
+                    time.sleep(0.01)
         finally:
             gw.LOG.removeHandler(capture)
             gw.LOG.setLevel(previous)
