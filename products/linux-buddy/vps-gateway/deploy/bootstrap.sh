@@ -31,5 +31,8 @@ install -d -m 755 /var/lib/voice-buddy-deploy
 install -m 644 "$DEPLOY_DIR/voice-buddy-deploy.service" "$DEPLOY_DIR/voice-buddy-deploy.timer" \
     /etc/systemd/system/
 systemctl daemon-reload
+# The first deploy runs before the timer exists, so no timer instance can race it.
+bash "$DEPLOY_DIR/deploy.sh"
+status=$?
 systemctl enable --now voice-buddy-deploy.timer
-exec bash "$DEPLOY_DIR/deploy.sh"
+exit "$status"

@@ -168,7 +168,9 @@ if ! python3 "$HERE/selfcheck.py" --base "$PUBLIC_BASE" --env "$ENV_FILE"; then
     exit 1
 fi
 
-# 6. done
-rm -f "$STATE_DIR/failed_sha" "$INSTALL_ROOT.prev"
+# 6. done. Record success first: a problem in the cleanup must never look like
+#    "not deployed", or the timer would reinstall (and restart) on every tick.
 echo "$target" > "$STATE_DIR/deployed_sha"
+rm -f "$STATE_DIR/failed_sha"
+rm -rf "$INSTALL_ROOT.prev"
 log "deployed $(short "$target")"
