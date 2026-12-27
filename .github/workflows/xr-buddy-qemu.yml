@@ -1,0 +1,191 @@
+name: xr-buddy (QEMU firmware regression kit)
+
+# Builds the two Linux x86_64 pieces of the device regression:
+#   qemu-system-arm   wirelessfan/qemu-ext, machine "xr872" (pinned commit below)
+#   vb_qemu-gw.axf    products/xr-buddy/qemu/fw, built with the xradio SDK and the
+#                     xpack GCC 10.3.1 toolchain, gateway port 18082
+# then boots the firmware against a stub gateway in the runner (the same self-test
+# the VPS runs after a deploy) and, on main, publishes the kit as GitHub Release
+# qemu-<sha>. deploy.sh on the VPS downloads exactly that release after a firmware
+# change; nothing here talks to the VPS.
+
+on:
+  push:
+    paths:
+      - "products/xr-buddy/qemu/**"
+      - "tools/xr872-qemu-portable.zip"
+      - ".github/workflows/xr-buddy-qemu.yml"
+  pull_request:
+    paths:
+      - "products/xr-buddy/qemu/**"
+      - "tools/xr872-qemu-portable.zip"
+      - ".github/workflows/xr-buddy-qemu.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Pinned inputs: bump a commit here to pick up new QEMU or SDK code.
+  QEMU_REPO: https://gitee.com/matrix_python/qemu-riscv-ext.git
+  QEMU_COMMIT: b7dc4cef09360358785e64c891db6525e6c793d5
+  SDK_REPO: https://gitee.com/matrix_python/xr872-vb.git
+  SDK_COMMIT: 6a3c5534e572caffc828bb3792bba8793b067fa4
+  XPACK_URL: https://github.com/xpack-dev-tools/arm-none-eabi-gcc-xpack/releases/download/v10.3.1-2.1/xpack-arm-none-eabi-gcc-10.3.1-2.1-linux-x64.tar.gz
+  XPACK_SHA256: eb4c7cb16ac1ab7d629ce807847692d5add9f13f23a3196fc545acc6f410a8cf
+  GATEWAY_PORT: "18082"
+
+jobs:
+  qemu:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - name: restore the emulator built from this QEMU commit
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: out/qemu-system-arm
+          key: qemu-xr872-linux-x86_64-${{ env.QEMU_COMMIT }}
+      - name: install QEMU build dependencies
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build libglib2.0-dev libpixman-1-dev libslirp-dev python3-venv flex bison
+      - name: build qemu-system-arm with the xr872 machine
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          git init -q qemu-src
+          git -C qemu-src remote add origin "$QEMU_REPO"
+          git -C qemu-src fetch -q --depth 1 origin "$QEMU_COMMIT"
+          git -C qemu-src checkout -q FETCH_HEAD
+          (cd qemu-src && ./configure --target-list=arm-softmmu --enable-slirp --disable-docs --disable-werror --disable-guest-agent --disable-tools)
+          ninja -C qemu-src/build -j"$(nproc)" qemu-system-arm
+          mkdir -p out
+          strip -o out/qemu-system-arm qemu-src/build/qemu-system-arm
+      - name: check the emulator
+        run: |
+          set -euo pipefail
+          out/qemu-system-arm --version | head -n 1
+          out/qemu-system-arm -M help | grep -i xr872
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qemu-system-arm
+          path: out/qemu-system-arm
+          if-no-files-found: error
+
+  firmware:
+    needs: qemu
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: qemu-system-arm
+          path: out
+      - name: make the downloaded emulator executable
+        run: |
+          chmod +x out/qemu-system-arm
+          out/qemu-system-arm --version | head -n 1
+      - name: restore the xpack toolchain
+        id: xpack
+        uses: actions/cache@v4
+        with:
+          path: xpack
+          key: xpack-arm-none-eabi-gcc-10.3.1-2.1-linux-x64
+      - name: download the xpack toolchain
+        if: steps.xpack.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o xpack.tar.gz "$XPACK_URL"
+          echo "$XPACK_SHA256  xpack.tar.gz" | sha256sum -c -
+          mkdir -p xpack
+          tar -xzf xpack.tar.gz -C xpack --strip-components=1
+          rm -f xpack.tar.gz
+      - name: restore the XR872 SDK
+        id: sdk
+        uses: actions/cache@v4
+        with:
+          path: sdk
+          key: xr872-sdk-${{ env.SDK_COMMIT }}
+      - name: fetch the XR872 SDK from Gitee
+        if: steps.sdk.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          git init -q sdk
+          git -C sdk remote add origin "$SDK_REPO"
+          git -C sdk fetch -q --depth 1 origin "$SDK_COMMIT"
+          git -C sdk checkout -q FETCH_HEAD
+      - name: build the firmware (gateway port 18082)
+        run: |
+          set -euo pipefail
+          printf '__CONFIG_CHIP_TYPE ?= xr872\n__CONFIG_HOSC_TYPE ?= 24\n' > sdk/.config
+          make -C products/xr-buddy/qemu/fw/gcc ROOT_PATH="$PWD/sdk" CC_DIR="$PWD/xpack/bin" \
+            SDK_LIB_JOBS="$(nproc)" sdk-libs-clean sdk-libs
+          make -C products/xr-buddy/qemu/fw/gcc ROOT_PATH="$PWD/sdk" CC_DIR="$PWD/xpack/bin" \
+            -j"$(nproc)" all VB_NET_PORT="$GATEWAY_PORT"
+          ls -l products/xr-buddy/qemu/fw/gcc/vb_qemu.axf
+      - name: pack the QEMU kit
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          unzip -p tools/xr872-qemu-portable.zip xr872-qemu-portable/rom/xr872_rom.bin > out/xr872_rom.bin
+          bash products/xr-buddy/qemu/tools/pack_qemu_kit.sh dist/voice-buddy-qemu-kit.tar.gz \
+            out/qemu-system-arm out/xr872_rom.bin products/xr-buddy/qemu/fw/gcc/vb_qemu.axf \
+            "$GATEWAY_PORT" "$QEMU_COMMIT" "$GITHUB_SHA"
+          cp out/qemu-system-arm dist/qemu-system-arm-linux-x86_64
+          cp products/xr-buddy/qemu/fw/gcc/vb_qemu.axf dist/vb_qemu-gw.axf
+          (cd dist && sha256sum voice-buddy-qemu-kit.tar.gz qemu-system-arm-linux-x86_64 vb_qemu-gw.axf > SHA256SUMS && cat SHA256SUMS)
+      - name: boot the firmware against a stub gateway (as on the VPS)
+        run: |
+          set -euo pipefail
+          cd products/linux-buddy/vps-gateway
+          VB_GATEWAY_PORT="$GATEWAY_PORT" VB_MODEL_MODE=echo VB_ASR_MODE=stub \
+            python3 voice_gateway.py > "$RUNNER_TEMP/gateway.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/gateway.pid"
+          cd "$GITHUB_WORKSPACE"
+          trap 'kill "$(cat "$RUNNER_TEMP/gateway.pid")" 2>/dev/null || true' EXIT
+          for _ in $(seq 1 40); do
+            curl -fsS -m 2 "http://127.0.0.1:$GATEWAY_PORT/healthz" >/dev/null 2>&1 && break
+            sleep 0.5
+          done
+          QEMU_EXE="$PWD/out/qemu-system-arm" ROM_FILE="$PWD/out/xr872_rom.bin" \
+            FW_AXF="$PWD/products/xr-buddy/qemu/fw/gcc/vb_qemu.axf" \
+            OUT_DIR="$RUNNER_TEMP/qtest" RUN_TIMEOUT=180 PYTHON=python3 VB_QEMU_MOCK=0 \
+            bash products/xr-buddy/qemu/run-qtest.sh
+          grep -a 'audio device=' "$RUNNER_TEMP/gateway.log"
+          grep -q 'audio device=qemu-0001' "$RUNNER_TEMP/gateway.log"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xr-buddy-qemu-kit
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    # main only: the VPS deploy downloads exactly this release after a firmware change
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: firmware
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: xr-buddy-qemu-kit
+          path: dist
+      - name: publish GitHub Release qemu-<sha>
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag="qemu-$GITHUB_SHA"
+          notes="QEMU kit for the xr-buddy firmware regression, built by workflow run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID: qemu-system-arm (machine xr872, qemu-ext $QEMU_COMMIT) and vb_qemu-gw.axf (SDK $SDK_COMMIT, gateway port $GATEWAY_PORT). The VPS installs it with deploy/qemu-kit.sh --release $tag."
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" dist/* --clobber
+          else
+            gh release create "$tag" --target "$GITHUB_SHA" \
+              --title "xr-buddy QEMU kit ${GITHUB_SHA:0:7}" --notes "$notes" dist/*
+          fi

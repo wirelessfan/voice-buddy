@@ -11,10 +11,10 @@
  *
  * The gateway sits on the host, which QEMU user-mode networking exposes as
  * 10.0.2.2. run-qtest.* start mock_ai.py on 127.0.0.1:18080; the VPS regression
- * builds this file with VB_NET_SERVER_PORT=18082 so the firmware meets the real
- * gateway on its loopback port (VB_NET_DEFS, gcc/Makefile). This proves the
- * whole path: WIFIC rings + IRQ, lwIP DHCP/ARP/IP/TCP, sockets, HTTP round trips
- * and the P0 contract seen from the device side.
+ * builds this file with VB_NET_PORT=18082 so the firmware meets the real
+ * gateway on its loopback port (VB_NET_PORT / VB_NET_DEVICE_TOKEN, gcc/Makefile).
+ * This proves the whole path: WIFIC rings + IRQ, lwIP DHCP/ARP/IP/TCP, sockets,
+ * HTTP round trips and the P0 contract seen from the device side.
  *
  * The utterance is carried pre-encoded (qtest_net_fixture.h, bytes per the
  * contract) because the device-side ADPCM encoder is a later milestone.
@@ -32,9 +32,10 @@
 #include "qtest_net_fixture.h"
 
 /*
- * Where the gateway is. Everything below can be overridden through VB_NET_DEFS:
- *   -DVB_NET_SERVER_PORT=18082                          the VPS gateway on loopback
- *   -DVB_NET_HAVE_TOKEN=1 -DVB_NET_DEVICE_TOKEN="..."   a token-protected gateway
+ * Where the gateway is (gcc/Makefile turns VB_NET_PORT / VB_NET_DEVICE_TOKEN into
+ * these macros):
+ *   VB_NET_PORT=18082                         the VPS gateway on loopback
+ *   VB_NET_DEVICE_TOKEN="..."                 a token-protected gateway
  */
 #ifndef VB_NET_SERVER_IP
 #define VB_NET_SERVER_IP        "10.0.2.2"   /* the host, under QEMU user-mode networking */

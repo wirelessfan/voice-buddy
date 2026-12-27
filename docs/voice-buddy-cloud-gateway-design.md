@@ -558,11 +558,13 @@ P0 部署（`[实测]` 2026-12-27 上线，VPS `123.56.217.104`，Ubuntu 24.04 /
 
 持续部署采用**拉取模型**（`products/linux-buddy/vps-gateway/deploy/`，已上线）：VPS 上的 `voice-buddy-deploy.timer` 每 2 分钟 `git fetch` `main`；只有头提交变化且改到运行时文件（`voice_gateway.py`、`deploy_vps.sh`、unit、`deploy/`）才动作；该提交的全部 GitHub check run 成功后才部署；先在 VPS 上跑单元测试，再安装、重启、等 `/healthz`、经公网 Caddy 路径跑 `selfcheck.py`；任一步失败即回滚到上一版，且不重试该提交。GitHub 侧不放任何密钥（仓库公开，VPS 只拉不推），因此不依赖 GitHub → VPS 的入站 SSH。文档、测试、探测脚本的改动只记录、不重启。状态在 `/var/lib/voice-buddy-deploy`，日志看 `journalctl -u voice-buddy-deploy`。
 
-**QEMU 在 VPS 上自回归（下一步，未实现）**：目标是同一台 VPS 上用 `qemu-system-arm -M xr872` 跑设备固件，经 QEMU 用户态网络直接访问 `127.0.0.1:18082`（客户机里是 `10.0.2.2`），由同一个 timer 在每次部署后执行，形成「提交 → CI → 部署 → 设备固件回归」闭环。现状与缺口：
+**QEMU 在 VPS 上自回归（已上线，`[实测]` 2026-12-27）**：同一台 VPS 上用 `qemu-system-arm -M xr872` 跑设备固件，经 QEMU 用户态网络直接访问 `127.0.0.1:18082`（客户机里是 `10.0.2.2`），由 `voice-buddy-deploy.timer` 在每次网关或固件变更后执行，形成「提交 → CI → 部署 → 设备固件回归」闭环：
 
-1. 定制 QEMU 只有 Windows 构建（`tools/xr872-qemu-portable.zip`），源码在 `wirelessfan/qemu-ext`；VPS 内存 1.6 GB 不适合编译，需在 GitHub Actions 构建 Linux x86_64 版并作为 Release 资产发布，VPS 下载使用。
-2. 固件要用 xradio SDK + arm-none-eabi 重编译；`tools/` 里已有 GCC 10 工具链包，SDK 需在 CI 中从 Gitee 获取或做镜像。
-3. 固件网络自测（`qtest_net.c`）目前发 OpenAI 形状的 mock 报文并判 `pong`，要改为 P0 的 `chat` 信封、携带设备 token、判 `chat_result`，并追加内嵌 ADPCM 样本上传 `/v1/audio` 判 `voice_result`；QEMU README 写的 `MOCK_AI_UPSTREAM` 透传模式在仓库代码里并不存在（G7）。
+1. **QEMU 套件**：套件由 `.github/workflows/xr-buddy-qemu.yml` 在 GitHub Actions 构建——Linux x86_64 的 `qemu-system-arm`（Gitee `matrix_python/qemu-riscv-ext` 固定提交 `b7dc4cef09`）+ `xr872_rom.bin` + 固件 `vb_qemu-gw.axf`（Gitee `matrix_python/xr872-vb` 固定提交 `6a3c5534e5` + xpack GCC 10.3.1 Linux 版）——`main` 上每次固件路径变更发布为 Release `qemu-<sha>`。VPS 不编译，只 `deploy/qemu-kit.sh --release qemu-<sha>` 下载并校验（SHA-256、共享库、`-M help` 含 xr872）后换入 `/opt/voice-buddy-qemu`，旧套件留作 `.prev` 供回滚。
+2. **部署流水线**：`deploy.sh` 把变更分为两类：`gateway`（运行时文件 → 单元测试、安装、重启、selfcheck）与 `firmware`（`products/xr-buddy/qemu/` → 安装该提交的套件并跑固件回归）；固件回归在内核网关变更后也会执行，网关若拒绝固件则回滚。下载不到套件时记 `kit_pending_sha` 下一轮重试，不重启网关；回归失败则回滚套件并把提交记 `failed_sha` 不再重试。没有 CI 检查的提交（纯固件提交）不受 CI 门禁限制。
+3. **固件自检**（`qtest_net.c`）直接说 P0 契约：`POST /v1/chat` 判 `chat_result`；携带内嵌 IMA ADPCM 样本（`qtest_net_fixture.h`，由 16 kHz 语音按契约 §2.1 生成，与 `audioop.lin2adpcm` 逐字节一致）的 `POST /v1/audio` 判 `voice_result`；`X-VB-Codec: pcm` 判 `400 bad_audio_request`。端口与可选令牌通过 `VB_NET_PORT` / `VB_NET_DEVICE_TOKEN` 编入 `qtest_net.o`（Makefile 以内容戳触发重编）。
+4. **实测**（2026-12-27，VPS Ubuntu 24.04，`deploy.sh --force`）：`qemu-check` 输出 `[qtest] net passed: 10.0.2.2:18082, irqs=55`，网关日志 `audio device=qemu-0001 session=qemu-session-0001 seq=2 profile=standard duration_ms=1800 decode_ms=28 status=200`、并记录 `status=400 error=bad_audio_request`。VPS 安装的依赖库：`libpixman-1-0`、`libslirp0`。
+5. **剩余缺口**：固件侧的语音是回放的预编码样本（设备端 ADPCM 编码器属后续里程碑）；真实 Flash XIP / 真板行为仍需样机验证。CI 构建与发布流程（`xr-buddy-qemu.yml`）已提交，待首次 `main` 触发后核实 Release 产物。
 
 生产 HTTPS 的 Caddy 站点（替换现有 `:80` 站点；P1 路由一并给出）：
 
@@ -603,9 +605,11 @@ P1 新增 `voice-buddy-stream.service`：同一 `EnvironmentFile`，`ExecStart` 
 
 健康检查：`/healthz` 只表示进程可用；P1 流式服务另有 `/healthz`；上游状态作为独立指标，不触发重启。
 
-### 10.3 CI（`.github/workflows/vps-gateway.yml`）
+### 10.3 CI（`.github/workflows/vps-gateway.yml` 与 `xr-buddy-qemu.yml`）
 
-已落地：Python 3.12 / 3.13 矩阵（3.12 自带 `audioop` 作逐比特对照；3.13 没有 `audioop`，走测试内的参考编码器夹具），运行 `python -m unittest discover -s products/linux-buddy/vps-gateway/tests -v`，stub/fake，不联网、不用真实 Key；路径过滤 `products/linux-buddy/vps-gateway/**`。P1 再加：`ruff`、P1 协议黄金向量与 `sdk/common` 的 C 编解码测试共用同一目录、扫描提交中的密钥与本机绝对路径。QEMU 文本回归不变，仍走 `mock_ai.py`。
+已落地：Python 3.12 / 3.13 矩阵（3.12 自带 `audioop` 作逐比特对照；3.13 没有 `audioop`，走测试内的参考编码器夹具），运行 `python -m unittest discover -s products/linux-buddy/vps-gateway/tests -v`，stub/fake，不联网、不用真实 Key；路径过滤 `products/linux-buddy/vps-gateway/**`。`deploy-kit` 作业还解析全部部署脚本、对匿名和带令牌的 stub 网关跑 `selfcheck.py`、并以 root 运行 `tests/deploy_sim.sh`（模拟 GitHub / systemctl / QEMU 的部署状态机端到端回归）。P1 再加：`ruff`、P1 协议黄金向量与 `sdk/common` 的 C 编解码测试共用同一目录、扫描提交中的密钥与本机绝对路径。
+
+`xr-buddy-qemu.yml`（路径过滤 `products/xr-buddy/qemu/**`、`tools/xr872-qemu-portable.zip`）：`qemu` 作业从 Gitee 拉固定提交的 `qemu-riscv-ext` 编 Linux `qemu-system-arm`（缓存按 QEMU 提交号）；`firmware` 作业拉 xpack GCC 10.3.1 Linux 版（SHA-256 校验）与 Gitee 的 `xr872-vb` 固定提交，编 `VB_NET_PORT=18082` 的固件，打包套件，并在 runner 上起 stub 网关用刚编的 QEMU 跑一遍 `run-qtest.sh`（与 VPS 上相同的自检）；`release` 作业仅在 `main` 上把套件发布为 Release `qemu-<sha>`（`voice-buddy-qemu-kit.tar.gz`、`qemu-system-arm-linux-x86_64`、`vb_qemu-gw.axf`、`SHA256SUMS`）。
 
 ---
 

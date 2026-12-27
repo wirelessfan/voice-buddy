@@ -89,6 +89,14 @@ CI runs them on Python 3.12 and 3.13 (`.github/workflows/vps-gateway.yml`).
 python -m unittest discover -s products/linux-buddy/vps-gateway/tests -v
 ```
 
+The deploy kit has its own end-to-end test, run as root in CI (and usable in WSL):
+`tests/deploy_sim.sh` simulates GitHub (compare + check runs + releases), a
+`systemctl` stand-in that starts the real gateway, and a QEMU stand-in that prints
+the firmware self-test log; with `KIT_ARCHIVE=<kit.tar.gz>` it boots the real
+emulator and firmware instead. It asserts every state transition (CI pending/failed/
+green, gateway vs firmware change, missing release retried, failing firmware or
+gateway rolled back and not retried, the timer's copy of deploy.sh following main).
+
 End-to-end against the real Bailian models (free-quota models only). It starts the
 gateway on a free port, encodes one utterance as ADPCM and uploads it with both
 profiles:
@@ -106,13 +114,24 @@ read it and never print it.
 `deploy/deploy.sh`, started by `voice-buddy-deploy.timer` every two minutes, keeps
 the VPS in step with `main` without any GitHub credential:
 
-1. fetch `main`; stop unless the head commit changed and the change touches a
-   runtime file (`voice_gateway.py`, `deploy_vps.sh`, the unit, `deploy/`);
-2. wait until every GitHub check run of that commit succeeded;
-3. run the unit tests on the VPS;
-4. install and restart, wait for `/healthz`, run `deploy/selfcheck.py` through the
-   public Caddy route;
-5. roll back to the previous installation on any failure, and do not retry that commit.
+1. fetch `main`; stop unless the head commit changed;
+2. classify the change: **gateway** (runtime files: `voice_gateway.py`,
+   `deploy_vps.sh`, the unit, `deploy/`) or **firmware** (`products/xr-buddy/qemu/`);
+   documentation, tests and probes change nothing by themselves;
+3. wait until every GitHub check run of that commit succeeded (a commit that no
+   workflow covers has no check run and is not gated);
+4. gateway: run the unit tests on the VPS, install and restart, wait for `/healthz`,
+   run `deploy/selfcheck.py` through the public Caddy route;
+5. firmware: install the QEMU kit published for that commit as GitHub Release
+   `qemu-<sha>` (`deploy/qemu-kit.sh --release`), then boot the firmware under
+   `qemu-system-arm -M xr872` against this gateway (`deploy/qemu_check.sh`): the
+   device's own self-test posts `/v1/chat`, one IMA ADPCM utterance to `/v1/audio`
+   and a rejected codec, all through the gateway's loopback port;
+6. the firmware check also runs after a gateway change, so a gateway the device
+   cannot talk to is rolled back;
+7. roll back to the previous installation or kit on any failure, and do not retry
+   that commit. A kit that cannot be downloaded yet stays pending and is retried on
+   a later tick without restarting the gateway.
 
 One-time setup, as root on the VPS, from any checkout of the repository:
 
@@ -120,14 +139,32 @@ One-time setup, as root on the VPS, from any checkout of the repository:
 bash products/linux-buddy/vps-gateway/deploy/bootstrap.sh
 ```
 
+The QEMU kit is not part of the repository. It is built by
+`.github/workflows/xr-buddy-qemu.yml` (Linux x86_64 QEMU from
+`wirelessfan/qemu-ext`, firmware from the xradio SDK and the xpack GCC 10.3.1
+toolchain) and published as Release `qemu-<sha>` on every `main` commit that touches
+`products/xr-buddy/qemu/`. Install or replace it by hand with
+`bash deploy/qemu-kit.sh <voice-buddy-qemu-kit.tar.gz>` or
+`bash deploy/qemu-kit.sh --release qemu-<sha>`; it lands in `/opt/voice-buddy-qemu`
+(`bin/qemu-system-arm`, `rom/xr872_rom.bin`, `fw/vb_qemu-gw.axf`, `kit.env`). The
+host needs the emulator's shared libraries (Debian/Ubuntu:
+`libpixman-1-0 libslirp0`, plus `libglib2.0-0 libncursesw6 zlib1g` which are
+normally present). The firmware is built for the gateway's port
+(`/etc/voice-buddy/gateway.env` `VB_GATEWAY_PORT`, 18082); `qemu_check.sh` refuses a
+kit built for another port.
+
 State and logs live in `/var/lib/voice-buddy-deploy` (`deployed_sha`, `failed_sha`,
-`unittest.log`, `install.log`); follow the timer with
-`journalctl -u voice-buddy-deploy -f`. The timer runs the installed copy
-`/opt/voice-buddy-deploy/bin/deploy.sh`, not the file inside the checkout that the
-deploy itself rewrites; the copy is refreshed only after a successful deploy. The VPS
-follows `main`: a manual install from another checkout is replaced the next time
-`main` changes a runtime file. `/opt/voice-buddy-deploy/bin/deploy.sh --force`
-redeploys the current head.
+`kit_pending_sha`, `unittest.log`, `install.log`, `qemu-kit.log`, `qemu-check.log`);
+follow the timer with `journalctl -u voice-buddy-deploy -f`. The timer runs the
+installed copy `/opt/voice-buddy-deploy/bin/deploy.sh`, not the file inside the
+checkout that the deploy itself rewrites; after a successful deploy that copy is
+replaced by the version of the commit just deployed. The VPS follows `main`: a
+manual install from another checkout is replaced the next time `main` changes a
+runtime file. `/opt/voice-buddy-deploy/bin/deploy.sh --force` redeploys the current
+head and reruns the QEMU check with the installed kit.
+`tests/deploy_sim.sh` drives the whole state machine on one host against a
+stand-in GitHub, systemctl and QEMU (or a real kit with `KIT_ARCHIVE=...`); CI runs
+it in the `deploy-kit` job.
 
 ## VPS install
 
