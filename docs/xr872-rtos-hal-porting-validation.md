@@ -231,6 +231,58 @@ Linux QEMU 来自 `wirelessfan/qemu-ext` 提交 `b7dc4cef09360358785e64c891db652
   TLS 握手 heap 不足，见 §P4/已知限制）；最终树默认 `VB_VOICE_IDLE_SLEEP_MS=0` 且
   QEMU voice 不编译 flash/ota/pm 源码，100 轮与取消回归保持通过。
 
+## WS 流式接入（Phase 3，QEMU 联合镜像已验）
+
+分支 `feat/ws-streaming` 的 `vb_ws` / `vb_cloud_ws` / `vb_pipe_set_stream()` 200 ms
+分片与网关 `/v1/ws` 直接复用（`git am` 补丁，不改公共层接口），本次只改
+`products/xr-buddy/app/` 与构建接线：
+
+- 编译期双模式（`port/xr872_voice.mk` `VB_VOICE_TRANSPORT=http|ws`，默认 `http`）：
+  `VB_VOICE_TRANSPORT_WS_BUILD=1` 时 `voice_app` 的 `VB_VOICE_ADPCM_MAX` 从 64000
+  压到 4096（省约 60 KiB SRAM），`vb_pipe_set_stream()` 以 200 ms 分片直接发
+  `vb_cloud_ws_send_audio_chunk()`（8B 小端音频头 + FIRST/LAST），`last bytes`
+  按分片累计；默认 HTTP 构建完全不变（64 KiB、8 s、`vb_session_submit_audio`）。
+- `voice_app` 新增 WS 分支：`vb_cloud_ws_init/connect/start_turn/send_audio_chunk/
+  end_turn/barge_in/poll/close`，回调 `on_play_flush`（先本地停播，再 `turn_id++`+
+  发 `barge_in`）、`on_asr/on_llm/on_tts_start/on_tts_chunk/on_tts_end/on_turn_aborted/
+  on_error`；下行 TTS 以 `vb_adpcm_decode` 解成 10 ms PCM 帧写入 `play_ref`；运行时
+  `vb_voice_app_set_mode(http|ws)` 仅在 READY 边界生效（切 http 关闭 WS 并恢复
+  `vb_session`；切 ws 释放 session 并启用流式回调），`vb_voice_app_barge_in()` 先
+  flush/取消采集再触发 `vb_cloud_ws_barge_in()`；WS 模式下把 VAD `max_frames` 限制在
+  4 KiB 缓冲可容纳范围，保证 `vb mode http` 回退时整句上传不会因缓冲溢出失败。
+- `voice_main`：WS 构建新增 WSS/HTTPS（复用 `vb_xr872_tls_transport_ops()` +
+  `vb_xr872_tls_set_ca`/SNTP，`ws_transport_ctx = &cloud.tls`）、UART0 非阻塞行命令
+  `vb mode http|ws|status` / `vb bargein`（`vb_cloud_ws_parse_cmd`）、PM 集成
+  （WS 构建默认编入 `xr872_pm.c`，`VB_VOICE_IDLE_SLEEP_MS>0` 时启用空闲休眠）以及
+  `VB_VOICE_STORAGE_SELFTEST=1` 的同镜像 Flash/NV/scratch/OTA 自检
+  （`[voice] storage ...` 行）。
+- 构建/工具：`xr872_voice.mk` 增加 `VB_VOICE_TRANSPORT`/`VB_VOICE_STORAGE_SELFTEST`
+  开关、WS 源（`vb_ws`、`vb_cloud_ws`、`xr872_flash`、`xr872_ota`）与 QEMU 全 0
+  JEDEC 写许可（`-DVB_XR872_QEMU=1` 仅 QEMU 后端）；`qemu/fw/gcc/Makefile` 构建目录
+  按 `-ws`/`-storage` 隔离、stamp 增加 transport/storage/reply-timeout；
+  `voice_config.h` 两侧新增 `VB_VOICE_WS_REPLY_TIMEOUT_MS`；`tools/tls_gateway_proxy.py`
+  支持 101 WebSocket 长连双向中继；新增 `qemu/run-voice-ws.py` 串口驱动回归；
+  `.github/workflows/xr-buddy-qemu.yml` 增加 WS 联合镜像构建+回归 step。
+
+### 验证（WSL，Linux QEMU `b7dc4ce`，SDK `6a3c553`）
+
+| 项 | 命令 | 结果 |
+|---|---|---|
+| WS 联合镜像构建 | `VB_VOICE_TRANSPORT=ws VB_VOICE_STORAGE_SELFTEST=1 VB_VOICE_ROUNDS=6 VB_VOICE_TIMEOUT_MS=8000 VB_VOICE_URL=https://10.0.2.2:18443/voice-buddy VB_VOICE_SERVER_NAME=voice-buddy.test VB_VOICE_CA_FILE=.../ca.pem VB_VOICE_NTP_SERVER=10.0.2.2 VB_VOICE_TOKEN=wstoken` | rc=0，text 214116 / data 1600 / bss 138892（ADPCM 4 KiB 已生效；同镜像含 PM+Flash/OTA） |
+| WS 联合回归（WSS+PM+OTA+命令+打断） | `python3 products/xr-buddy/qemu/run-voice-ws.py --qemu ... --rom ... --firmware .../vb_voice.axf --mic-file .../hello_16k.pcm --certs /root/vb/vbtest/certs --fixture /root/vb/p5/fixture.img --timeout 240` | `PASS`：`storage flash=0 cap=8388608 writable=1 layout=0 nv=0 scratch=0 ota_apply=0`；`sntp rc=0 time_plausible=1`；WS turn 1-2 完整回调；`vb mode status` `mode=ws connected=1 connects=1`；`vb bargein` → `play flush`+`turn aborted`+下一轮 `id=4`；`vb mode http` → HTTP 轮上传（cloud uploads 增加）；`vb mode ws` 重连 WS 轮 `id=5`、`id=6`；`summary answers=6 errors=0 canceled=0 captured=7 frames_dropped=0 pipe_failures=0 pm_sleeps=1054`；`cloud uploads=2 ok=2`；`ws chunks=13 connects=2 bargeins=1 tts_chunks=4 tts_bytes=640 stale_frames=1 stale_events=4`；`result=0` |
+| HTTP 默认构建 100 轮 | `VB_APP=voice VB_VOICE_ROUNDS=100` + `run-voice.py` | `answers=100 errors=3 result=0`（重跑；此前 4），`cloud uploads=103 ok=100 fail=3`，网关 100 个 `/v1/audio` |
+| HTTP 取消注入 每 3 次 | `VB_VOICE_ROUNDS=6 VB_VOICE_CANCEL_EVERY=3` | `answers=6 canceled=2`，`cloud uploads=8 ok=6 canceled=2 fail=0` |
+| HTTP 模式 HTTPS 自签 | `VB_VOICE_URL=https://10.0.2.2:18443/voice-buddy VB_VOICE_SERVER_NAME=voice-buddy.test VB_VOICE_CA_FILE=... VB_VOICE_NTP_SERVER=10.0.2.2 VB_VOICE_ROUNDS=3` | `sntp rc=0 time_plausible=1`，`answers=3 errors=0` |
+| P5 自检（回归） | `VB_APP=p5` + `run-p5.py` | `[p5] result=0`（flash/NV/OTA/golden/PM 全通过） |
+| 硬件 DBG XIP 交叉编译（HTTP / WS） | `VB_BOARD=dbg VB_APP=voice __CONFIG_ROM=y __CONFIG_XIP=y VB_SDK_LIB_DIR=/root/vb/vbxip-libs-new`（WS 加 `VB_VOICE_TRANSPORT=ws`） | HTTP rc=0 text 448372 / data 2416 / bss 172264；WS rc=0 text 460252 / data 2416 / bss 122384（WS 模式省约 50 KiB SRAM） |
+| host 回归 | `make -C sdk/common CC=gcc AR=ar test`、`make -C products/host-buddy test`、`make -C products/xr-buddy/tests CC=gcc test`、网关 `unittest discover` 7 项 | 全部 PASS |
+
+- 待样机/待真实云：WS 真机 WSS 对公网 VPS（含 Caddy 反代 Upgrade）、真实 TTS 音频
+  播放与打断延迟、AEC 双讲打断（L2/L3）仍未验证；QEMU TTS 下行仅 `tts_start` +
+  占位 ADPCM chunk + `tts_end`（stub 网关），`play_ref` 通路已验证但扬声器声学待样机。
+- 已知限制：WS 模式 `vb mode http` 回退时受 4 KiB ADPCM 缓冲限制，整句时长上限约
+  0.5 s（由 VAD `max_frames` 夹紧为有界端点，不会溢出）；HTTP 默认构建不受影响。
+
 ## 本阶段未做/未验证（如实标注）
 
 - 真板（EVT V2）尚未回板：所有硬件电平、晶振、Flash/XIP、WDG 复位、按键消抖、音频

@@ -197,6 +197,26 @@ jobs:
             --mic-file "$PWD/products/xr-buddy/qemu/fixtures/hello_16k.pcm" \
             --timeout 480 --log "$RUNNER_TEMP/qtest/voice.log"
           test "$(grep -a -c 'audio device=qemu-voice-0001' "$RUNNER_TEMP/gateway-voice.log")" -eq 100
+      - name: build and run the WS streaming joint image (WSS + PM + Flash/OTA + mode/bargein)
+        run: |
+          set -euo pipefail
+          bash products/xr-buddy/qemu/tools/make_tls_certs.sh "$RUNNER_TEMP/ws-certs" voice-buddy.test
+          make -C products/xr-buddy/qemu/fw/gcc ROOT_PATH="$PWD/xr872-sdk" CC_DIR="$PWD/xpack/bin" \
+            NETWORK_ONLY=y VB_APP=voice __CONFIG_ROM=y VB_VOICE_TRANSPORT=ws \
+            VB_VOICE_STORAGE_SELFTEST=1 VB_VOICE_ROUNDS=6 VB_VOICE_TIMEOUT_MS=8000 \
+            VB_VOICE_IDLE_SLEEP_MS=50 VB_VOICE_TRIGGER_GAP_MS=5000 \
+            VB_VOICE_URL="https://10.0.2.2:18443/voice-buddy" \
+            VB_VOICE_SERVER_NAME=voice-buddy.test \
+            VB_VOICE_CA_FILE="$RUNNER_TEMP/ws-certs/ca.pem" \
+            VB_VOICE_NTP_SERVER=10.0.2.2 VB_VOICE_TOKEN=wstoken \
+            -j"$(nproc)" all
+          ls -l products/xr-buddy/qemu/fw/gcc/vb_voice.axf
+          python3 products/xr-buddy/qemu/run-voice-ws.py \
+            --qemu "$PWD/out/qemu-system-arm" --rom "$PWD/out/xr872_rom.bin" \
+            --firmware "$PWD/products/xr-buddy/qemu/fw/gcc/vb_voice.axf" \
+            --mic-file "$PWD/products/xr-buddy/qemu/fixtures/hello_16k.pcm" \
+            --certs "$RUNNER_TEMP/ws-certs" \
+            --timeout 300 --log "$RUNNER_TEMP/qtest/voice_ws.log"
       - name: build and run the P5 PM / Flash / NV / OTA self-test
         run: |
           set -euo pipefail

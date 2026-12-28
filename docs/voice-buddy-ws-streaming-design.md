@@ -1,6 +1,6 @@
 # Voice-Buddy WebSocket 双向流式语音通路与打断（Barge-in）架构设计
 
-> 状态：评审稿 / 已启动 Phase 1 + Phase 2 实现（分支 `feat/ws-streaming`）
+> 状态：Phase 1 + Phase 2 已合入（`vb_ws`/`vb_cloud_ws`/`vb_pipe_set_stream`/网关 `/v1/ws`），Phase 3 XR872 接入与 QEMU 联合镜像回归已验（见 `docs/xr872-rtos-hal-porting-validation.md`）
 > 原则：**100% 保留现有 P0 HTTP 定长通路（`/v1/audio` + `/v1/chat`）作为默认基线**；新增 WebSocket 双向流式通路（`/v1/ws`），通过编译期宏与运行时命令无损切换，并在协议与状态机层从 Day 1 为全双工打断（Barge-in）预留完备机制。
 
 ---

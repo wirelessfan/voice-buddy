@@ -236,3 +236,49 @@ python3 products/xr-buddy/qemu/run-p5.py --qemu $QEMU --rom $ROM      --firmware
 
 The QEMU `xr872-flashc` model answers RDID with all zeros; the port accepts the all-zero
 id only in `VB_XR872_QEMU` builds. Real 8 MB layout and recovery: `config/FLASH_LAYOUT.md`.
+
+### WS streaming joint image (VB_VOICE_TRANSPORT=ws)
+
+`VB_VOICE_TRANSPORT=ws` builds the same `VB_APP=voice` app with the
+WebSocket streaming transport (`sdk/common/src/vb_ws.c` + `vb_cloud_ws.c`):
+`voice_app` keeps only a 4 KiB ADPCM buffer (`VB_VOICE_ADPCM_MAX`, down from
+64 KiB) and calls `vb_pipe_set_stream()` so 200 ms chunks go straight into
+`/v1/ws` binary frames; the freed SRAM lets the joint image also carry PM idle
+sleep and the Flash/NV/OTA port (`VB_VOICE_STORAGE_SELFTEST=1` runs the
+on-fixture probe/NV/scratch/OTA self-test in the same image). The default build
+(`VB_VOICE_TRANSPORT=http`) is unchanged (P0 `/v1/audio`, 64 KiB buffer).
+
+`run-voice-ws.py` starts the stub gateway (device token required, ASR stub with
+`VB_ASR_STUB_DELAY`), the TLS/WebSocket relay (`tools/tls_gateway_proxy.py`,
+which now also pipes 101 Upgrade sessions) and `tools/sntp_stub.py`, boots the
+image on the 8 MiB flash fixture and drives the UART0 console:
+
+* WS turn 1 completes (`asr_final`/`llm_final`/`tts_start`/`tts_end`);
+* `vb mode status` prints `mode=ws connected=1`;
+* `vb bargein` during turn 2 WAIT_REPLY flushes local playback and receives
+  `turn_aborted`; the gateway's stale reply is dropped by the `turn_id`
+  generation fence (`stale_frames`/`stale_events` > 0) and the next turn
+  completes;
+* `vb mode http` makes the next round use `POST /v1/audio` (cloud upload
+  counters move), `vb mode ws` reconnects and completes another WS turn.
+
+Success prints `PASS: WS streaming + WSS + PM + Flash/OTA + mode switch + bargein`.
+
+```bash
+bash products/xr-buddy/qemu/tools/make_tls_certs.sh /tmp/ws-certs voice-buddy.test
+make -C products/xr-buddy/qemu/fw/gcc ROOT_PATH=$XR_SDK CC_DIR=$ARM_GCC_BIN \
+  NETWORK_ONLY=y VB_APP=voice __CONFIG_ROM=y VB_VOICE_TRANSPORT=ws \
+  VB_VOICE_STORAGE_SELFTEST=1 VB_VOICE_ROUNDS=5 \
+  VB_VOICE_IDLE_SLEEP_MS=50 VB_VOICE_TRIGGER_GAP_MS=5000 \
+  VB_VOICE_URL=https://10.0.2.2:18443/voice-buddy VB_VOICE_SERVER_NAME=voice-buddy.test \
+  VB_VOICE_CA_FILE=/tmp/ws-certs/ca.pem VB_VOICE_NTP_SERVER=10.0.2.2 \
+  VB_VOICE_TOKEN=wstoken -j8 all
+python3 products/xr-buddy/qemu/run-voice-ws.py --qemu $QEMU --rom $ROM \
+  --firmware products/xr-buddy/qemu/fw/gcc/vb_voice.axf \
+  --mic-file products/xr-buddy/qemu/fixtures/hello_16k.pcm \
+  --certs /tmp/ws-certs --timeout 300
+```
+
+Console commands on UART0 (WS build): `vb mode http`, `vb mode ws`,
+`vb mode status`, `vb bargein` (parsed by `vb_cloud_ws_parse_cmd()`; a line ends
+with CR/LF). The console is polled non-blockingly from the owner task.

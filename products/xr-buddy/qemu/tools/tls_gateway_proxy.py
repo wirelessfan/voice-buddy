@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""TLS front for the local voice regression: terminates HTTPS with a test
+"""TLS front for the local voice regression: terminates HTTPS/WSS with a test
 certificate and relays requests to the plain-HTTP gateway on loopback, the
 same way Caddy's handle_path /voice-buddy/* does on the VPS (prefix stripped).
 
     tls_gateway_proxy.py <listen_port> <upstream_port> <cert> <key> [--prefix /voice-buddy]
 
 The device connects to 10.0.2.2:<listen_port> under QEMU user networking.
-Request/response relay is deliberately simple: the device sends
-Connection: close and the gateway closes after its reply, so one request per
-connection is read until headers + Content-Length body and relayed verbatim.
+Plain HTTP requests are relayed one-per-connection until the gateway closes
+(Connection: close). WebSocket upgrades (GET /v1/ws) are detected from the
+Upgrade header, the 101 response is relayed back, and the TLS stream is then
+piped bidirectionally to the gateway connection for the lifetime of the
+session (so VB_WS_IDLE_TIMEOUT / barge-in / repeated turns all work).
 """
 import argparse
 import socket
@@ -51,6 +53,44 @@ def rewrite_head(head, prefix):
     return b"\r\n".join(lines)
 
 
+def is_ws_upgrade(head):
+    low = head.lower()
+    return b"upgrade: websocket" in low or (b"upgrade:" in low and b"websocket" in low)
+
+
+def relay_ws(conn, up, stats):
+    """Bidirectional byte relay after a 101 Switching Protocols response."""
+    conn.settimeout(None)
+    up.settimeout(None)
+    done = threading.Event()
+
+    def pump(src, dst, label):
+        try:
+            while True:
+                chunk = src.recv(4096)
+                if not chunk:
+                    break
+                dst.sendall(chunk)
+        except (OSError, ValueError):
+            pass
+        finally:
+            try:
+                dst.shutdown(socket.SHUT_WR)
+            except OSError:
+                pass
+            done.set()
+
+    t1 = threading.Thread(target=pump, args=(conn, up, "c2u"), daemon=True)
+    t2 = threading.Thread(target=pump, args=(up, conn, "u2c"), daemon=True)
+    t1.start()
+    t2.start()
+    done.wait()
+    stats["ws_sessions"] += 1
+    t1.join(timeout=2)
+    t2.join(timeout=2)
+    print("tls_gateway_proxy: ws relay finished", flush=True)
+
+
 def relay(client, upstream_port, prefix, stats):
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2
@@ -70,6 +110,24 @@ def relay(client, upstream_port, prefix, stats):
         head, body = req
         head = rewrite_head(head, prefix)
         up = socket.create_connection(("127.0.0.1", upstream_port), timeout=30)
+        if is_ws_upgrade(head):
+            try:
+                up.sendall(head + b"\r\n\r\n" + body)
+                reply = b""
+                while b"\r\n\r\n" not in reply:
+                    chunk = up.recv(4096)
+                    if not chunk:
+                        break
+                    reply += chunk
+                conn.sendall(reply)
+                first = reply.split(b"\r\n", 1)[0].decode("latin-1")
+                print("tls_gateway_proxy: %s -> %s (websocket)"
+                      % (head.split(b"\r\n", 1)[0].decode("latin-1"), first), flush=True)
+                if b" 101 " in reply.split(b"\r\n", 1)[0] + b" ":
+                    relay_ws(conn, up, stats)
+            finally:
+                up.close()
+            return
         try:
             up.sendall(head + b"\r\n\r\n" + body)
             reply = b""
@@ -105,7 +163,7 @@ def main():
     args = p.parse_args()
     global cert, key
     cert, key = args.cert, args.key
-    stats = {"requests": 0, "tls_errors": 0, "relay_errors": 0}
+    stats = {"requests": 0, "tls_errors": 0, "relay_errors": 0, "ws_sessions": 0}
     srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     srv.bind(("127.0.0.1", args.listen_port))

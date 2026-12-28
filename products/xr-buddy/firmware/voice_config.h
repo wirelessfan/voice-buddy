@@ -69,6 +69,9 @@
 #ifndef VB_VOICE_IDLE_SLEEP_MS
 #define VB_VOICE_IDLE_SLEEP_MS 0u   /* 0 = idle sleep disabled; QEMU 100-round runs keep it 0 */
 #endif
+#ifndef VB_VOICE_WS_REPLY_TIMEOUT_MS
+#define VB_VOICE_WS_REPLY_TIMEOUT_MS 20000u /* utterance_end -> tts_end budget (WS) */
+#endif
 #ifndef VB_VOICE_NTP_SERVER
 #define VB_VOICE_NTP_SERVER NULL
 #endif

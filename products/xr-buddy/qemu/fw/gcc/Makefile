@@ -151,7 +151,7 @@ endif
 # VB_BOARD/VB_APP must recompile (the shared app/ and board sources differ per
 # profile), and a stale object from another profile must not be linked.
 ifeq ($(NETWORK_ONLY),y)
-VB_BUILD_DIR ?= .build-$(VB_NET_BACKEND)-$(VB_APP)-$(if $(VB_BOARD_DEFINE),$(patsubst VB_BOARD_%,%,$(VB_BOARD_DEFINE)),qemu)
+VB_BUILD_DIR ?= .build-$(VB_NET_BACKEND)-$(VB_APP)-$(if $(VB_BOARD_DEFINE),$(patsubst VB_BOARD_%,%,$(VB_BOARD_DEFINE)),qemu)$(if $(filter ws,$(VB_VOICE_TRANSPORT)),-ws,)$(if $(filter 1,$(VB_VOICE_STORAGE_SELFTEST)),-storage,)
 vb_object = $(VB_BUILD_DIR)/$(subst /,_,$(subst :,_,$(1))).o
 OBJS := $(foreach src,$(SRCS),$(call vb_object,$(src)))
 define vb_compile
@@ -256,10 +256,12 @@ ifeq ($(VB_APP),voice)
 .PHONY: FORCE
 FORCE:
 vb_voice_config.stamp: FORCE
-	@printf '%s|%s|%s|%s|%s|%s|%s|%s|%s|%s\n' '$(VB_VOICE_URL)' '$(VB_VOICE_TOKEN)' \
+	@printf '%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s\n' '$(VB_VOICE_URL)' '$(VB_VOICE_TOKEN)' \
 	  '$(VB_VOICE_ROUNDS)' '$(VB_VOICE_CANCEL_EVERY)' '$(VB_VOICE_SERVER_NAME)' \
 	  '$(VB_VOICE_NTP_SERVER)' '$(VB_VOICE_CA_FILE)' '$(VB_VOICE_ROUNDS)' \
-	  '$(VB_VOICE_IDLE_SLEEP_MS)' '$(VB_VOICE_TRIGGER_GAP_MS)' > $@.tmp
+	  '$(VB_VOICE_IDLE_SLEEP_MS)' '$(VB_VOICE_TRIGGER_GAP_MS)' \
+	  '$(VB_VOICE_TRANSPORT)' '$(VB_VOICE_STORAGE_SELFTEST)' \
+	  '$(VB_VOICE_WS_REPLY_TIMEOUT_MS)' '$(VB_VOICE_TIMEOUT_MS)' > $@.tmp
 	@if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv -f $@.tmp $@; fi
 $(call vb_object,$(VB_ROOT)/products/xr-buddy/app/voice_main): vb_voice_config.stamp
 endif
