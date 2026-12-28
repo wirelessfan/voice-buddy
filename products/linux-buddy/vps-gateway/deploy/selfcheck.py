@@ -107,6 +107,8 @@ def main():
     parser.add_argument("--env", default="/etc/voice-buddy/gateway.env",
                         help="gateway EnvironmentFile (device token, ASR mode); use /dev/null for an anonymous gateway")
     parser.add_argument("--speech-pcm", help="16 kHz mono PCM16 speech, for a check with a real ASR provider")
+    parser.add_argument("--stub", action="store_true",
+                        help="skip checks that call a real upstream LLM/ASR provider")
     args = parser.parse_args()
     config = read_env(args.env)
     token = config.get("VB_DEVICE_TOKEN", "")
@@ -121,20 +123,27 @@ def main():
     checks.record("healthz", code == 200 and body.get("ok") is True, "HTTP %s %s" % (code or "unreachable", body))
 
     headers = dict(json_type, **({"Authorization": "Bearer " + token} if token else {}))
-    checks.expect("chat", call(args.base, "POST", "/v1/chat", headers, chat_body(1)), 200,
-                  type="chat_result", session_id="selfcheck-1", seq=1)
+    if args.stub:
+        checks.skip("chat", "--stub: skipped real upstream /v1/chat call")
+    else:
+        checks.expect("chat", call(args.base, "POST", "/v1/chat", headers, chat_body(1)), 200,
+                      type="chat_result", session_id="selfcheck-1", seq=1)
     checks.expect("chat rejects seq -1", call(args.base, "POST", "/v1/chat", headers, chat_body(-1)), 400,
                   error="bad_request")
 
     mode = (config.get("VB_ASR_MODE") or "stub").lower()
-    if mode == "stub":
+    if args.stub:
+        pcm = None
+    elif mode == "stub":
         pcm = fixtures.synth_pcm(16000, 1000)
     elif args.speech_pcm:
         with open(args.speech_pcm, "rb") as handle:
             pcm = handle.read()[:16000 * 2 * 8]   # the contract caps an utterance at 8 s
     else:
         pcm = None
-    if pcm is None:
+    if args.stub:
+        checks.skip("audio", "--stub: skipped real upstream /v1/audio call")
+    elif pcm is None:
         checks.skip("audio", "VB_ASR_MODE=%s needs --speech-pcm with real speech" % mode)
     else:
         duration_ms = len(pcm) * 1000 // 32000
@@ -148,12 +157,13 @@ def main():
               and body.get("transcript") and body.get("answer"))
         checks.record("audio (%s)" % mode, ok, "HTTP %s %s" % (code or "unreachable",
                                                                json.dumps(body, ensure_ascii=False)[:160]))
-        checks.expect("audio rejects wrong codec",
-                      call(args.base, "POST", "/v1/audio", dict(audio, **{"X-VB-Codec": "pcm"}), b"\x00" * 100),
-                      400, error="bad_audio_request")
-        checks.expect("audio rejects rate mismatch",
-                      call(args.base, "POST", "/v1/audio", dict(audio, **{"X-VB-Sample-Rate": "8000"}), b"\x00" * 100),
-                      400, error="bad_audio_request")
+    audio_neg = fixtures.audio_headers("standard", 1000, token or None)
+    checks.expect("audio rejects wrong codec",
+                  call(args.base, "POST", "/v1/audio", dict(audio_neg, **{"X-VB-Codec": "pcm"}), b"\x00" * 100),
+                  400, error="bad_audio_request")
+    checks.expect("audio rejects rate mismatch",
+                  call(args.base, "POST", "/v1/audio", dict(audio_neg, **{"X-VB-Sample-Rate": "8000"}), b"\x00" * 100),
+                  400, error="bad_audio_request")
 
     if token:
         checks.expect("wrong token -> 401",

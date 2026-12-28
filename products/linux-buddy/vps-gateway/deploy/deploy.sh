@@ -14,8 +14,9 @@
 #      (qemu_check.sh), when a kit is installed: the device side of the contract;
 #   7. roll back what a failing step replaced, and do not retry that commit.
 #
-#   deploy.sh [--force] [--ref <branch>]
+#   deploy.sh [--force] [--stub] [--ref <branch>]
 #       --force redeploys the head and reruns the QEMU check; the kit stays as installed.
+#       --stub  skips real upstream LLM/ASR calls in selfcheck.py and skips qemu_check.sh.
 #
 # The timer runs a copy of this script from /opt/voice-buddy-deploy/bin (bootstrap.sh
 # puts it there); after a successful deploy the copy is replaced by the version of
@@ -42,11 +43,13 @@ else
 fi
 REF=main
 FORCE=0
+STUB=${VB_DEPLOY_STUB:-0}
 while [ $# -gt 0 ]; do
     case "$1" in
         --force) FORCE=1 ;;
+        --stub) STUB=1 ;;
         --ref) REF=${2:?--ref needs a branch name}; shift ;;
-        *) echo "usage: deploy.sh [--force] [--ref <branch>]" >&2; exit 2 ;;
+        *) echo "usage: deploy.sh [--force] [--stub] [--ref <branch>]" >&2; exit 2 ;;
     esac
     shift
 done
@@ -292,7 +295,9 @@ if [ "$gateway_work" = 1 ]; then
         rollback
         exit 1
     fi
-    if ! python3 "$GATEWAY_DIR/deploy/selfcheck.py" --base "$PUBLIC_BASE" --env "$ENV_FILE"; then
+    selfcheck_args=(--base "$PUBLIC_BASE" --env "$ENV_FILE")
+    [ "$STUB" = 1 ] && selfcheck_args+=(--stub)
+    if ! python3 "$GATEWAY_DIR/deploy/selfcheck.py" "${selfcheck_args[@]}"; then
         rollback
         exit 1
     fi
@@ -320,12 +325,15 @@ if [ "$firmware_work" = 1 ]; then
     fi
 fi
 if [ "$gateway_work" = 1 ] || [ "$firmware_work" = 1 ]; then
-    if ! bash "$GATEWAY_DIR/deploy/qemu_check.sh" > "$STATE_DIR/qemu-check.log" 2>&1; then
+    if [ "$STUB" = 1 ]; then
+        log "stub mode: skipping qemu_check.sh"
+    elif ! bash "$GATEWAY_DIR/deploy/qemu_check.sh" > "$STATE_DIR/qemu-check.log" 2>&1; then
         log "firmware regression failed: $(tail -n 1 "$STATE_DIR/qemu-check.log")"
         rollback
         exit 1
+    else
+        log "$(tail -n 1 "$STATE_DIR/qemu-check.log")"
     fi
-    log "$(tail -n 1 "$STATE_DIR/qemu-check.log")"
 fi
 
 # 7. done
