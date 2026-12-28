@@ -292,6 +292,17 @@ int main(void)
     CHECK(vb_cloud_http_chat(&client, "{}", 2u, resp, sizeof(resp), &resp_len, &status) == VB_ERR_TIMEOUT);
     CHECK(f.read_calls >= 9u && f.read_calls <= 12u);
 
+    /* trailing bytes past Content-Length are clamped to Content-Length */
+    {
+        const char extra_reply[] =
+            "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhelloEXTRA";
+        memset(&f, 0, sizeof(f));
+        f.reply = extra_reply; f.reply_len = (unsigned)strlen(extra_reply);
+        CHECK(vb_cloud_http_init(&client, &fake_transport, &f, "http://h", "d", NULL, 5000u) == VB_OK);
+        CHECK(vb_cloud_http_chat(&client, "{}", 2u, resp, sizeof(resp), &resp_len, &status) == VB_OK);
+        CHECK(status == 200u && resp_len == 5u && strcmp(resp, "hello") == 0);
+    }
+
     puts("PASS: vb_cloud_http (URL, prefix, streamed audio body, chat, deadline, failed/truncated/oversized replies)");
     return 0;
 }

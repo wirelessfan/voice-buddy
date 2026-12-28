@@ -68,6 +68,9 @@ typedef struct vb_xr872_os_object {
 
 typedef struct vb_xr872_osal {
     vb_xr872_os_object_t object[VB_XR872_OS_OBJECTS];
+    /* Scratch buffer for draining a queue on delete without allocating
+     * VB_XR872_OS_QUEUE_ITEM_MAX bytes on a minimal-stack caller task. */
+    uint8_t queue_drain[VB_XR872_OS_QUEUE_ITEM_MAX];
 } vb_xr872_osal_t;
 
 /* Number of live objects per kind (slot usage diagnostics). */

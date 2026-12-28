@@ -12,3 +12,4 @@
 
 - [`birthday_circle_gift.md`](./birthday_circle_gift.md)：**情感礼品、设备组队与跨设备生日祝福**（毕业宿舍定制小钟、亲友圈联结、定时语音祝福与一键回谢）。
 - [`kids_voice_mail_wechat.md`](./kids_voice_mail_wechat.md)：**亲子语音信箱（小孩说话 → 父母微信推送）**（无手机儿童按键留言、原声+转写推送父母微信、微信语音回传硬件亮灯收听与企业微信/小程序分阶段接入）。
+- [`starflash_nearfield_circle.md`](./starflash_nearfield_circle.md)：**星闪（NearLink SLE）近场组队与演示亮点评估**（V2 预研储备：线下重逢彩蛋、同步合唱/倒计时、无网宿舍对讲与海思 `WS63` 硬件评估）。

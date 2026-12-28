@@ -21,7 +21,7 @@ static void wake(vb_cloud_client_t *c)
 
 static int job_active(const vb_cloud_client_t *c)
 {
-    return c->job_state != VB_CLOUD_JOB_IDLE;
+    return c->job_state != VB_CLOUD_JOB_IDLE || c->sync_busy != 0u;
 }
 
 static int stop_flag(void *ctx)
@@ -72,79 +72,125 @@ int vb_cloud_client_connect(vb_cloud_client_t *client, const vb_cloud_cfg_t *cfg
 {
     vb_cloud_http_t *h;
     size_t dev_len;
+    int rc = VB_OK;
 
     if (client == NULL || cfg == NULL || cfg->gateway_url == NULL ||
         cfg->device_id == NULL) return VB_ERR_INVALID_ARG;
     dev_len = strlen(cfg->device_id);
     if (dev_len == 0u || dev_len > VB_CLOUD_DEVICE_ID_MAX) return VB_ERR_INVALID_ARG;
+    lock(client);
+    if (job_active(client)) {
+        unlock(client);
+        return VB_ERR_BUSY;
+    }
     h = &client->http;
     /* vb_cloud_http_init validates the URL and fills host/port/tls/prefix */
     if (vb_cloud_http_init(h, client->transport, client->transport_ctx,
                            cfg->gateway_url, cfg->device_id, NULL,
-                           client->timeout_ms) != VB_OK)
-        return VB_ERR_INVALID_ARG;
-    /* re-bind the abort hook and token lost by vb_cloud_http_init's memset */
-    h->millis = client->millis;
-    h->time_ctx = client->millis_ctx;
-    h->should_stop = stop_flag;
-    h->stop_ctx = client;
-    if (client->token[0] != '\0')
-        memcpy(h->token, client->token, strlen(client->token) + 1u);
-    client->on_message = on_message;
-    client->event_ctx = event_ctx;
-    client->connected = 1u;
-    return VB_OK;
+                           client->timeout_ms) != VB_OK) {
+        rc = VB_ERR_INVALID_ARG;
+    } else {
+        /* re-bind the abort hook and token lost by vb_cloud_http_init's memset */
+        h->millis = client->millis;
+        h->time_ctx = client->millis_ctx;
+        h->should_stop = stop_flag;
+        h->stop_ctx = client;
+        if (client->token[0] != '\0')
+            memcpy(h->token, client->token, strlen(client->token) + 1u);
+        client->on_message = on_message;
+        client->event_ctx = event_ctx;
+        client->connected = 1u;
+    }
+    unlock(client);
+    return rc;
 }
 
 int vb_cloud_client_send(vb_cloud_client_t *client, const char *json, uint16_t len)
 {
     uint16_t resp_len = 0u, status = 0u;
     vb_cloud_chat_result_t result;
-    int rc, busy;
+    void (*on_message)(void *ctx, vb_event_t ev, const void *data);
+    void *event_ctx;
+    int rc;
 
     if (client == NULL || json == NULL || len == 0u) return VB_ERR_INVALID_ARG;
     lock(client);
-    busy = job_active(client);
+    if (job_active(client)) {
+        unlock(client);
+        return VB_ERR_BUSY;
+    }
+    if (!client->connected) {
+        unlock(client);
+        return VB_ERR_NOT_READY;
+    }
+    client->sync_busy = 1u;
+    on_message = client->on_message;
+    event_ctx = client->event_ctx;
     unlock(client);
-    if (busy) return VB_ERR_BUSY;
-    if (!client->connected) return VB_ERR_NOT_READY;
+
     rc = vb_cloud_http_chat(&client->http, json, len, client->resp,
                             (uint16_t)sizeof(client->resp), &resp_len, &status);
-    if (rc != VB_OK) return rc;
-    client->stats.chats++;
-    if (status != 200u) return VB_ERR_CLOUD_HTTP(status);
-    if (vb_cloud_chat_parse_result(client->resp, resp_len, &result) != VB_OK)
-        return VB_ERR_IO;
-    if (client->on_message != NULL && client->event_ctx != NULL)
-        client->on_message(client->event_ctx, VB_EVENT_CLOUD_MESSAGE, client->resp);
-    return VB_OK;
+    if (rc == VB_OK) {
+        lock(client);
+        client->stats.chats++;
+        unlock(client);
+        if (status != 200u) {
+            rc = VB_ERR_CLOUD_HTTP(status);
+        } else if (vb_cloud_chat_parse_result(client->resp, resp_len, &result) != VB_OK) {
+            rc = VB_ERR_IO;
+        } else if (on_message != NULL && event_ctx != NULL) {
+            on_message(event_ctx, VB_EVENT_CLOUD_MESSAGE, client->resp);
+        }
+    }
+    lock(client);
+    client->sync_busy = 0u;
+    unlock(client);
+    return rc;
 }
 
 int vb_cloud_client_ping(vb_cloud_client_t *client)
 {
     const char *json = "{\"version\":1,\"type\":\"ping\"}";
     uint16_t resp_len = 0u, status = 0u;
-    int rc, busy;
+    int rc;
 
     if (client == NULL) return VB_ERR_INVALID_ARG;
     lock(client);
-    busy = job_active(client);
+    if (job_active(client)) {
+        unlock(client);
+        return VB_ERR_BUSY;
+    }
+    if (!client->connected) {
+        unlock(client);
+        return VB_ERR_NOT_READY;
+    }
+    client->sync_busy = 1u;
     unlock(client);
-    if (busy) return VB_ERR_BUSY;
-    if (!client->connected) return VB_ERR_NOT_READY;
+
     rc = vb_cloud_http_chat(&client->http, json, (uint16_t)strlen(json),
                             client->resp, (uint16_t)sizeof(client->resp),
                             &resp_len, &status);
+    lock(client);
+    if (rc == VB_OK) client->stats.pings++;
+    client->sync_busy = 0u;
+    unlock(client);
     if (rc != VB_OK) return rc;
-    client->stats.pings++;
     return status == 200u ? VB_OK : VB_ERR_CLOUD_HTTP(status);
 }
 
 void vb_cloud_client_disconnect(vb_cloud_client_t *client)
 {
+    int need_wake = 0;
+
     if (client == NULL) return;
-    if (job_active(client)) client->job_cancel = 1u;
+    lock(client);
+    if (client->job_state != VB_CLOUD_JOB_IDLE) {
+        client->job_cancel = 1u;
+        need_wake = 1;
+    }
     client->connected = 0u;
+    unlock(client);
+    if (need_wake) wake(client);
 }
 
 int vb_cloud_client_upload(vb_cloud_client_t *client, const vb_cloud_audio_meta_t *meta,
@@ -215,7 +261,12 @@ void vb_cloud_client_stats(const vb_cloud_client_t *client,
 {
     if (stats == NULL) return;
     memset(stats, 0, sizeof(*stats));
-    if (client != NULL) *stats = client->stats;
+    if (client != NULL) {
+        vb_cloud_client_t *c = (vb_cloud_client_t *)client;
+        lock(c);
+        *stats = c->stats;
+        unlock(c);
+    }
 }
 
 static void finish_job(vb_cloud_client_t *c, int status, const char *json, uint16_t len)

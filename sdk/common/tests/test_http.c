@@ -89,6 +89,20 @@ int main(void)
         CHECK(vb_http_audio_headers(&req, hdr, sizeof(hdr), &len) == VB_ERR_INVALID_ARG);
         req.path = "/v1/audio"; req.host = "bad\r\nhost";
         CHECK(vb_http_audio_headers(&req, hdr, sizeof(hdr), &len) == VB_ERR_INVALID_ARG);
+        /* exact VB_CLOUD_DEVICE_ID_MAX (64 chars) must be accepted; 65 chars rejected */
+        {
+            char max_id[VB_CLOUD_DEVICE_ID_MAX + 2u];
+            memset(max_id, 'a', VB_CLOUD_DEVICE_ID_MAX);
+            max_id[VB_CLOUD_DEVICE_ID_MAX] = '\0';
+            req.host = "h";
+            meta.payload_bytes = 800u;
+            meta.device_id = max_id;
+            meta.session_id = max_id;
+            CHECK(vb_http_audio_headers(&req, hdr, sizeof(hdr), &len) == VB_OK);
+            max_id[VB_CLOUD_DEVICE_ID_MAX] = 'b';
+            max_id[VB_CLOUD_DEVICE_ID_MAX + 1u] = '\0';
+            CHECK(vb_http_audio_headers(&req, hdr, sizeof(hdr), &len) == VB_ERR_INVALID_ARG);
+        }
     }
 
     /* chat JSON headers */

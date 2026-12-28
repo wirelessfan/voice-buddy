@@ -102,13 +102,20 @@ static int task_create(void *ctx, void (*fn)(void *), void *arg,
 static void task_delete(void *ctx, int id)
 {
     vb_xr872_osal_t *o_ctx = ctx;
-    vb_xr872_os_object_t *o = get(ctx, id, TASK);
+    vb_xr872_os_object_t *o;
     OS_Thread_t task;
 
-    if (o == NULL) return;
+    if (o_ctx == NULL) return;
+    OS_ThreadSuspendScheduler();
+    o = get(ctx, id, TASK);
+    if (o == NULL) {
+        OS_ThreadResumeScheduler();
+        return;
+    }
     task = o->value.task;
     /* Release the slot before deleting: a self-delete never returns. */
     release(o_ctx, id);
+    OS_ThreadResumeScheduler();
     OS_ThreadDelete(&task);
 }
 
@@ -147,7 +154,11 @@ static void mutex_unlock(void *ctx, int id)
 static void mutex_delete(void *ctx, int id)
 {
     vb_xr872_os_object_t *o = get(ctx, id, MUTEX);
-    if (o && OS_MutexDelete(&o->value.mutex) == OS_OK) release(ctx, id);
+    if (o && OS_MutexDelete(&o->value.mutex) == OS_OK) {
+        OS_ThreadSuspendScheduler();
+        release(ctx, id);
+        OS_ThreadResumeScheduler();
+    }
 }
 
 static int sem_create(void *ctx, uint32_t max, uint32_t initial)
@@ -188,7 +199,11 @@ static int sem_wait(void *ctx, int id, uint32_t ms)
 static void sem_delete(void *ctx, int id)
 {
     vb_xr872_os_object_t *o = get(ctx, id, SEM);
-    if (o && OS_SemaphoreDelete(&o->value.sem) == OS_OK) release(ctx, id);
+    if (o && OS_SemaphoreDelete(&o->value.sem) == OS_OK) {
+        OS_ThreadSuspendScheduler();
+        release(ctx, id);
+        OS_ThreadResumeScheduler();
+    }
 }
 
 static int queue_create(void *ctx, uint32_t item, uint32_t depth)
@@ -232,18 +247,22 @@ static void queue_delete(void *ctx, int id)
 {
     vb_xr872_osal_t *c = ctx;
     vb_xr872_os_object_t *o = get(ctx, id, QUEUE);
-    uint8_t scratch[VB_XR872_OS_QUEUE_ITEM_MAX];
     unsigned drained = 0;
     OS_Status rc;
 
     if (o == NULL) return;
     /* The SDK refuses to delete a non-empty queue; items still queued are
-     * discarded so the delete always succeeds once no user is left. */
+     * discarded into the context scratch buffer (never on a small task stack)
+     * so the delete always succeeds once no user is left. */
     while (drained < o->queue_depth &&
-           OS_QueueReceive(&o->value.queue, scratch, 0) == OS_OK)
+           OS_QueueReceive(&o->value.queue, c->queue_drain, 0) == OS_OK)
         drained++;
     rc = OS_QueueDelete(&o->value.queue);
-    if (rc == OS_OK) release(c, id);
+    if (rc == OS_OK) {
+        OS_ThreadSuspendScheduler();
+        release(c, id);
+        OS_ThreadResumeScheduler();
+    }
 }
 
 static int timer_create(void *ctx, uint32_t period, void (*fn)(void *), void *arg)
@@ -284,7 +303,11 @@ static void timer_stop(void *ctx, int id)
 static void timer_delete(void *ctx, int id)
 {
     vb_xr872_os_object_t *o = get(ctx, id, TIMER);
-    if (o) release(ctx, id);
+    if (o) {
+        OS_ThreadSuspendScheduler();
+        release(ctx, id);
+        OS_ThreadResumeScheduler();
+    }
 }
 
 static uint32_t millis(void *ctx)

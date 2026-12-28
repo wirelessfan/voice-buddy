@@ -156,9 +156,10 @@ static int tls_mount(vb_xr872_tls_transport_t *t)
                                pers, sizeof(pers) - 1u);
     if (rc == 0) {
         /* the bundle is NUL-terminated PEM text; parse reports the number of
-         * failed certificates as a positive value */
+         * failed certificates as a positive value. Reject when every cert
+         * failed (empty chain). */
         rc = mbedtls_x509_crt_parse(&t->ca, (const unsigned char *)t->ca_pem, t->ca_len);
-        if (rc > 0) rc = 0; /* some entries unusable: keep the rest */
+        if (rc > 0) rc = (t->ca.raw.p != NULL) ? 0 : MBEDTLS_ERR_X509_BAD_INPUT_DATA;
         if (rc < 0) rc = MBEDTLS_ERR_X509_BAD_INPUT_DATA;
     }
     if (rc == 0) {
@@ -259,16 +260,17 @@ static int tr_open(void *ctx, const char *host, uint16_t port, int tls,
         if (rc == 0) rc = mbedtls_ssl_set_hostname(&t->ssl, name);
         if (rc == 0) {
             mbedtls_ssl_set_bio(&t->ssl, t, tls_bio_send, tls_bio_recv, NULL);
-            t->io_timeout_ms = timeout_ms;
             for (;;) {
+                uint32_t elapsed = now_ms(t) - start;
+                if (stop_requested(t) || elapsed >= timeout_ms) {
+                    rc = MBEDTLS_ERR_SSL_TIMEOUT;
+                    break;
+                }
+                t->io_timeout_ms = timeout_ms - elapsed;
                 rc = mbedtls_ssl_handshake(&t->ssl);
                 if (rc == 0) break;
                 if (rc != MBEDTLS_ERR_SSL_WANT_READ && rc != MBEDTLS_ERR_SSL_WANT_WRITE)
                     break;
-                if (stop_requested(t) || now_ms(t) - start >= timeout_ms) {
-                    rc = MBEDTLS_ERR_SSL_TIMEOUT;
-                    break;
-                }
             }
             if (rc == 0 && mbedtls_ssl_get_verify_result(&t->ssl) != 0u)
                 rc = MBEDTLS_ERR_X509_CERT_VERIFY_FAILED;
@@ -301,17 +303,26 @@ static int tr_write(void *ctx, void *conn, const void *data, uint16_t len)
         return t->net->tcp_send(t->net_ctx, t->net_conn, data, len);
     {
         size_t sent = 0;
+        uint32_t start = now_ms(t);
 
-        t->io_timeout_ms = t->timeout_ms;
         while (sent < len) {
-            int rc = mbedtls_ssl_write(&t->ssl, p + sent, (size_t)len - sent);
+            uint32_t elapsed = now_ms(t) - start;
+            int rc;
+
+            if (stop_requested(t)) return VB_ERR_CANCELED;
+            if (elapsed >= t->timeout_ms) return VB_ERR_TIMEOUT;
+            t->io_timeout_ms = t->timeout_ms - elapsed;
+            rc = mbedtls_ssl_write(&t->ssl, p + sent, (size_t)len - sent);
 
             if (rc > 0) {
                 sent += (size_t)rc;
                 continue;
             }
-            if (rc == MBEDTLS_ERR_SSL_WANT_WRITE || rc == MBEDTLS_ERR_SSL_WANT_READ)
+            if (rc == MBEDTLS_ERR_SSL_WANT_WRITE || rc == MBEDTLS_ERR_SSL_WANT_READ) {
+                if (stop_requested(t)) return VB_ERR_CANCELED;
+                if (now_ms(t) - start >= t->timeout_ms) return VB_ERR_TIMEOUT;
                 continue;
+            }
             if (stop_requested(t)) return VB_ERR_CANCELED;
             if (rc == MBEDTLS_ERR_SSL_TIMEOUT) return VB_ERR_TIMEOUT;
             return VB_ERR_IO;
@@ -401,6 +412,13 @@ void vb_xr872_tls_transport_init(vb_xr872_tls_transport_t *t,
     memset(t, 0, sizeof(*t));
     t->net = net;
     t->net_ctx = net_ctx;
+}
+
+void vb_xr872_tls_transport_deinit(vb_xr872_tls_transport_t *t)
+{
+    if (t == NULL) return;
+    if (t->used) tr_close(t, t);
+    if (t->mounted) tls_unmount(t);
 }
 
 int vb_xr872_tls_set_ca(vb_xr872_tls_transport_t *t, const char *server_name,

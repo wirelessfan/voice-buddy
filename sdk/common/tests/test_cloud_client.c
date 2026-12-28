@@ -398,12 +398,13 @@ int main(void)
         CHECK(vb_cloud_client_busy(&client) == 0);
     }
 
-    /* send/ping while an upload is in flight is refused */
+    /* send/ping/connect while an upload is in flight are refused */
     memset(&f, 0, sizeof(f));
     f.replies[0] = make_reply(0, 200u, voice_body); f.reply_count = 1u;
     CHECK(vb_cloud_client_upload(&client, &meta, &source, on_done, &res) == VB_OK);
     CHECK(vb_cloud_client_send(&client, "{\"a\":1}", 7u) == VB_ERR_BUSY);
     CHECK(vb_cloud_client_ping(&client) == VB_ERR_BUSY);
+    CHECK(vb_cloud_client_connect(&client, &cfg, NULL, NULL) == VB_ERR_BUSY);
     CHECK(vb_cloud_client_process(&client) == VB_OK);
 
     /* chat: POST <prefix>/v1/chat and on_message invoked with the body */

@@ -53,7 +53,7 @@ static const vb_cloud_client_ops_t g_client_ops = {
 static int cloud_should_stop(void *ctx)
 {
     vb_xr872_cloud_t *c = ctx;
-    return c->client.job_cancel != 0u;
+    return c->stop || c->client.job_cancel != 0u;
 }
 
 static void cloud_worker(void *arg)
@@ -202,6 +202,7 @@ void vb_xr872_cloud_deinit(vb_xr872_cloud_t *cloud)
     if (cloud == NULL || !cloud->initialized) return;
     if (cloud->started) {
         cloud->stop = true;
+        vb_cloud_client_disconnect(&cloud->client);
         (void)OS_SemaphoreRelease(&cloud->wake);
         for (waited = 0; waited < 500u && !cloud->worker_exited; waited += 5u)
             OS_MSleep(5);
@@ -212,6 +213,7 @@ void vb_xr872_cloud_deinit(vb_xr872_cloud_t *cloud)
         OS_ThreadSetInvalid(&cloud->worker);
         cloud->started = false;
     }
+    vb_xr872_tls_transport_deinit(&cloud->tls);
     OS_SemaphoreDelete(&cloud->wake);
     OS_MutexDelete(&cloud->lock);
     cloud->initialized = false;

@@ -71,6 +71,9 @@ typedef struct vb_xr872_tls_transport {
 void vb_xr872_tls_transport_init(vb_xr872_tls_transport_t *t,
                                  const vb_net_ops_t *net, void *net_ctx);
 
+/* Close any active socket and free mounted mbed TLS contexts/CA chain. */
+void vb_xr872_tls_transport_deinit(vb_xr872_tls_transport_t *t);
+
 /* Configure TLS: server_name (SNI/hostname; NULL = use the connect host),
  * ca_pem/ca_len: PEM bundle text incl. terminating NUL. Call before the first
  * TLS open; returns VB_ERR_INVALID_ARG if ca_pem is empty. */

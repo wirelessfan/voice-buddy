@@ -53,8 +53,9 @@ static const GPIO_PinMuxParam g_pinmux_flashc[] = {
 #endif
 };
 
-/* Flash: W25Q64JVSSIQ (0xEF4017). Clk/mode follow the EVB reference; the
- * 80 MHz QSPI eye and XIP stability are sample-validation items. */
+/* Flash: W25Q64JVSSIQ (0xEF4017). Follows the EVB reference (Dual-O at 96 MHz)
+ * for initial bring-up; switching to 4-line QSPI (board_resources.h) and
+ * verifying the flash clock eye / XIP stability are sample-validation items. */
 static const FlashBoardCfg g_flash_cfg[] = {
 	{
 		.type = FLASH_DRV_FLASHC,
@@ -174,15 +175,21 @@ static HAL_Status board_get_cfg(uint32_t major, uint32_t minor, uint32_t param)
 
 	switch (major) {
 	case HAL_DEV_MAJOR_FLASH:
-		if (minor <= (sizeof(g_flash_cfg) / sizeof(FlashBoardCfg)))
+		if (minor < HAL_ARRAY_SIZE(g_flash_cfg))
 			*((FlashBoardCfg **)param) = (FlashBoardCfg *)&g_flash_cfg[minor];
-		else
+		else {
 			*((FlashBoardCfg **)param) = NULL;
+			ret = HAL_INVALID;
+		}
 		break;
 	case HAL_DEV_MAJOR_AUDIO_CODEC:
+		*((const struct snd_card_board_config **)param) = NULL;
+		ret = HAL_INVALID;
 		for (i = 0; i < HAL_ARRAY_SIZE(snd_cards_board_cfg); i++) {
 			if (snd_cards_board_cfg[i]->card_num == minor) {
 				*((const struct snd_card_board_config **)param) = snd_cards_board_cfg[i];
+				ret = HAL_OK;
+				break;
 			}
 		}
 		break;

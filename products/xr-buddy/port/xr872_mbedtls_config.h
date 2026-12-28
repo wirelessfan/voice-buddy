@@ -80,9 +80,12 @@
 #define MBEDTLS_X509_CRT_PARSE_C
 #define MBEDTLS_X509_USE_C
 
-/* Bounded record buffers: gateway reply < 6 KiB incl. HTTP headers; the
- * whole HTTP response is read through small mbedtls_ssl_read() calls. */
-#define MBEDTLS_SSL_MAX_CONTENT_LEN 4096
+/* Asymmetric record buffers: 8 KiB incoming accommodates >4 KiB gateway JSON
+ * replies and typical 2-3 cert public HTTPS chains (Caddy/Let's Encrypt)
+ * without requiring RFC 6066 max_fragment_length; 4 KiB outgoing bounds RAM
+ * (device writes 512 B ADPCM chunks). Verify on real public HTTPS server. */
+#define MBEDTLS_SSL_IN_CONTENT_LEN  8192
+#define MBEDTLS_SSL_OUT_CONTENT_LEN 4096
 
 #include "mbedtls/check_config.h"
 

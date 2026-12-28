@@ -63,8 +63,8 @@ typedef struct vb_xr872_audio {
     void *frame_ctx;
     OS_Thread_t mic_task, play_task;
     OS_Mutex_t lock;
-    bool initialized, running, mic_started, play_started;
-    bool stopping;
+    bool initialized, running;
+    volatile bool mic_started, play_started, stopping;
     uint32_t mic_frames, mic_overruns, play_frames, play_underruns, ref_frames, play_muted;
     int16_t mic_half[VB_XR872_AUDIO_MAX_HALF_FRAMES];
     int16_t ref_half[VB_XR872_AUDIO_MAX_HALF_FRAMES];

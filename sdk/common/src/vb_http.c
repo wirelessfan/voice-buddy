@@ -10,9 +10,10 @@ static int valid_id(const char *s)
     uint32_t i;
 
     if (s == NULL) return 0;
-    for (i = 0; i < VB_CLOUD_DEVICE_ID_MAX; ++i) {
+    for (i = 0; i <= VB_CLOUD_DEVICE_ID_MAX; ++i) {
         unsigned char ch = (unsigned char)s[i];
         if (ch == '\0') return i > 0;
+        if (i == VB_CLOUD_DEVICE_ID_MAX) return 0;
         if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
               (ch >= '0' && ch <= '9') || ch == '.' || ch == '_' || ch == ':' || ch == '-'))
             return 0;

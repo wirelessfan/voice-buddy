@@ -80,6 +80,7 @@ typedef struct vb_cloud_client {
     void *event_ctx;
 
     uint8_t job_state;         /* vb_cloud_client_job_state_t */
+    uint8_t sync_busy;         /* 1 while send()/ping() owns http + resp */
     volatile uint8_t job_cancel;
     vb_cloud_audio_meta_t job_meta;
     char job_device_id[VB_CLOUD_DEVICE_ID_MAX + 1u];

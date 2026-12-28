@@ -60,7 +60,8 @@ void vb_board_keys_poll(void);
 uint32_t vb_board_reset_source(int clear);
 
 /* Watchdog: arm (MS), feed, stop. Used by the bring-up app to prove the WDG
- * reset chain; returns VB_ERR_NOT_SUPPORTED when PRJCONF_WDG_EN is 0. */
+ * reset chain; returns VB_ERR_NOT_SUPPORTED when PRJCONF_WDG_EN is 1
+ * (platform_init owns the watchdog). */
 int vb_board_wdg_start(uint32_t timeout_ms);
 void vb_board_wdg_feed(void);
 void vb_board_wdg_stop(void);

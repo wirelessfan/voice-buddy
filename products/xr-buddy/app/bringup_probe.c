@@ -67,10 +67,12 @@ int vb_bringup_run(const vb_bringup_cfg_t *cfg)
 #endif
 
     start = OS_GetTicks();
-    while (cfg != NULL && cfg->hold_ms != 0 && OS_GetTicks() - start < cfg->hold_ms) {
+    while (cfg != NULL && cfg->hold_ms != 0) {
+        uint32_t elapsed_ms = (uint32_t)((uint64_t)(OS_GetTicks() - start) * 1000u / OS_TickRateHz);
+        if (elapsed_ms >= cfg->hold_ms) break;
         vb_board_keys_poll();
 #if VB_BOARD_HAS_LEDS
-        vb_board_led_set(VB_BOARD_LED_NET, (int)((OS_GetTicks() / 500u) & 1u));
+        vb_board_led_set(VB_BOARD_LED_NET, (int)((elapsed_ms / 500u) & 1u));
 #endif
         odd++;
         OS_MSleep(10);

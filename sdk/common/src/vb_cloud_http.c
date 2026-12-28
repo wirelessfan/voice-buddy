@@ -249,14 +249,14 @@ int vb_cloud_http_post(vb_cloud_http_t *c, const char *headers, uint16_t headers
     c->transport->close(c->transport_ctx, conn);
 
     rc = vb_http_response_parse(raw, total, &parsed);
-    if (rc != VB_OK || !parsed.headers_done) return rc == VB_ERR_IO ? VB_ERR_IO : VB_ERR_IO;
+    if (rc != VB_OK || !parsed.headers_done) return VB_ERR_IO;
     if (parsed.chunked) return VB_ERR_NOT_SUPPORTED;
     if (parsed.has_content_length && parsed.body_len < parsed.content_length) {
         /* EOF/limit before the announced body: a broken reply */
         return VB_ERR_IO;
     }
     {
-        uint32_t n = parsed.body_len;
+        uint32_t n = parsed.has_content_length ? parsed.content_length : parsed.body_len;
         if (n > (uint32_t)resp_cap - 1u) return VB_ERR_NO_MEM;
         memcpy(resp, raw + parsed.body_offset, n);
         resp[n] = '\0';

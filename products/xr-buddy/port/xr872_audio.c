@@ -173,7 +173,6 @@ int vb_xr872_audio_init(vb_xr872_audio_t *ctx, const vb_audio_cfg_t *cfg,
     ctx->half_frames = (uint16_t)(cfg->frame_samples * 2u); /* 20 ms half buffer */
     ctx->on_frame = on_frame;
     ctx->frame_ctx = frame_ctx;
-    if (OS_MutexCreate(&ctx->lock) != OS_OK) return VB_ERR_NO_MEM;
     ctx->initialized = true;
     return VB_OK;
 }
@@ -185,10 +184,15 @@ int vb_xr872_audio_start(vb_xr872_audio_t *ctx)
 
     if (ctx == NULL || !ctx->initialized) return VB_ERR_INVALID_ARG;
     if (ctx->running) return VB_OK;
+    if (OS_MutexCreate(&ctx->lock) != OS_OK) return VB_ERR_NO_MEM;
     pcm_cfg_from(&ctx->cfg, &pcm);
-    if (snd_pcm_open(AUDIO_SND_CARD, PCM_IN, &pcm) != 0) return VB_ERR_IO;
+    if (snd_pcm_open(AUDIO_SND_CARD, PCM_IN, &pcm) != 0) {
+        OS_MutexDelete(&ctx->lock);
+        return VB_ERR_IO;
+    }
     if (snd_pcm_open(AUDIO_SND_CARD, PCM_OUT, &pcm) != 0) {
         snd_pcm_close(AUDIO_SND_CARD, PCM_IN);
+        OS_MutexDelete(&ctx->lock);
         return VB_ERR_IO;
     }
     /* The QEMU virtual clock (and a loaded host) can delay the audio task past
@@ -207,8 +211,10 @@ int vb_xr872_audio_start(vb_xr872_audio_t *ctx)
     if (OS_ThreadCreate(&ctx->mic_task, "vb_audio_mic", mic_worker, ctx,
                         VB_AUDIO_WORKER_PRIO, VB_AUDIO_WORKER_STACK) != OS_OK) {
         ctx->mic_started = false;
+        ctx->play_started = false;
         snd_pcm_close(AUDIO_SND_CARD, PCM_OUT);
         snd_pcm_close(AUDIO_SND_CARD, PCM_IN);
+        OS_MutexDelete(&ctx->lock);
         return VB_ERR_NO_MEM;
     }
     if (OS_ThreadCreate(&ctx->play_task, "vb_audio_play", play_worker, ctx,
@@ -216,8 +222,10 @@ int vb_xr872_audio_start(vb_xr872_audio_t *ctx)
         ctx->play_started = false;
         ctx->stopping = true;
         while (ctx->mic_started) OS_MSleep(2);
+        OS_ThreadSetInvalid(&ctx->mic_task);
         snd_pcm_close(AUDIO_SND_CARD, PCM_OUT);
         snd_pcm_close(AUDIO_SND_CARD, PCM_IN);
+        OS_MutexDelete(&ctx->lock);
         return VB_ERR_NO_MEM;
     }
     ctx->running = true;
@@ -254,6 +262,9 @@ void vb_xr872_audio_stop(vb_xr872_audio_t *ctx)
     snd_pcm_close(AUDIO_SND_CARD, PCM_IN);
     ctx->play_ring_used = 0;
     ctx->running = false;
+    /* Delete the mutex on stop so re-init (rate switch) never leaks it and a
+     * force-deleted play_task cannot leave the lock stuck for the next start. */
+    OS_MutexDelete(&ctx->lock);
     /* PA is switched off by the SDK when the playback stream closes. */
 }
 
@@ -268,12 +279,13 @@ int vb_xr872_audio_play_ref(vb_xr872_audio_t *ctx, const void *pcm, uint16_t sam
         ctx->play_muted++;
         return VB_ERR_NOT_READY;
     }
-    /* Digital reference tee: the same samples handed to the DAC are latched
-     * before they are queued, so the reference is sample-identical to what
-     * reaches the codec (vb_aec.h reference contract). */
-    memcpy(ctx->ref_half, pcm, (size_t)samples * sizeof(int16_t));
+    /* Digital reference tee: latch under the ring lock only when the frame is
+     * accepted into the playback ring, avoiding torn reads and dropped-frame
+     * corruption in vb_xr872_audio_ref_copy(). */
     OS_MutexLock(&ctx->lock, OS_WAIT_FOREVER);
     rc = ring_push(ctx, (const int16_t *)pcm, samples);
+    if (rc == VB_OK)
+        memcpy(ctx->ref_half, pcm, (size_t)samples * sizeof(int16_t));
     OS_MutexUnlock(&ctx->lock);
     if (rc != VB_OK) {
         ctx->play_underruns++; /* playback ring full: frame dropped */
@@ -286,7 +298,13 @@ int vb_xr872_audio_ref_copy(vb_xr872_audio_t *ctx, int16_t *out, uint16_t sample
 {
     if (ctx == NULL || out == NULL || samples != ctx->cfg.frame_samples) return VB_ERR_INVALID_ARG;
     if (!ctx->initialized) return VB_ERR_INVALID_ARG;
-    memcpy(out, ctx->ref_half, (size_t)samples * sizeof(int16_t));
+    if (ctx->running) {
+        OS_MutexLock(&ctx->lock, OS_WAIT_FOREVER);
+        memcpy(out, ctx->ref_half, (size_t)samples * sizeof(int16_t));
+        OS_MutexUnlock(&ctx->lock);
+    } else {
+        memcpy(out, ctx->ref_half, (size_t)samples * sizeof(int16_t));
+    }
     return VB_OK;
 }
 
