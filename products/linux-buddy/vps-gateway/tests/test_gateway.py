@@ -659,5 +659,111 @@ class AsrAdapterTestCase(unittest.TestCase):
         self.assertEqual((transcript, duration_ms), (STUB_TEXT, 1000))
 
 
+
+
+class WsGatewayTestCase(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = gw.ThreadingHTTPServer(("127.0.0.1", 0), gw.Handler)
+        cls.port = cls.server.server_address[1]
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+
+    def test_ws_requires_device_token_when_configured(self):
+        with env(VB_DEVICE_TOKEN="ws-secret"):
+            ws = gw.WsClient("ws://127.0.0.1:%d/v1/ws" % self.port, timeout=5.0)
+            with self.assertRaises(gw.WsError) as caught:
+                ws.connect()
+            self.assertIn("401", str(caught.exception))
+
+    def test_ws_chunk_upload_and_downlink_tts(self):
+        with env(VB_DEVICE_TOKEN="ws-secret", VB_ASR_MODE="stub", VB_MODEL_MODE="echo"):
+            ws = gw.WsClient(
+                "ws://127.0.0.1:%d/v1/ws" % self.port,
+                headers={"Authorization": "Bearer ws-secret"},
+                timeout=5.0,
+            )
+            ws.connect()
+            try:
+                ws.send_text(json.dumps({
+                    "type": "hello", "version": 1, "device_id": "xr-ws-1",
+                    "session_id": "s-ws-1", "codec": "ima_adpcm", "sample_rate": 16000,
+                }))
+                ack = json.loads(ws.recv_message())
+                self.assertEqual(ack["type"], "hello_ack")
+                self.assertEqual(ack["session_id"], "s-ws-1")
+
+                ws.send_text(json.dumps({
+                    "type": "utterance_start", "turn_id": 1,
+                    "codec": "ima_adpcm", "sample_rate": 16000,
+                }))
+                adpcm = ima_adpcm_encode_reference(synth_pcm(16000, 600))
+                chunk_size = len(adpcm) // 3
+                for seq in range(3):
+                    part = adpcm[seq * chunk_size:(seq + 1) * chunk_size if seq < 2 else len(adpcm)]
+                    flags = (gw.WS_AUDIO_FLAG_FIRST if seq == 0 else 0) | (gw.WS_AUDIO_FLAG_LAST if seq == 2 else 0)
+                    hdr = struct.pack(gw.WS_AUDIO_HDR_FMT, gw.WS_AUDIO_TYPE_UPLINK, flags, 1, seq, len(part))
+                    ws.send_binary(hdr + part)
+
+                ws.send_text(json.dumps({
+                    "type": "utterance_end", "turn_id": 1,
+                    "sample_count": 9600, "duration_ms": 600,
+                }))
+
+                asr = json.loads(ws.recv_message())
+                llm = json.loads(ws.recv_message())
+                tts_start = json.loads(ws.recv_message())
+                tts_bin = ws.recv_message()
+                tts_end = json.loads(ws.recv_message())
+
+                self.assertEqual((asr["type"], asr["turn_id"]), ("asr_final", 1))
+                self.assertTrue(len(asr["text"]) > 0)
+                self.assertEqual((llm["type"], llm["turn_id"]), ("llm_final", 1))
+                self.assertEqual((tts_start["type"], tts_start["turn_id"]), ("tts_start", 1))
+                self.assertIsInstance(tts_bin, bytes)
+                ft, fl, tid, sq, plen = struct.unpack(gw.WS_AUDIO_HDR_FMT, tts_bin[:gw.WS_AUDIO_HDR_LEN])
+                self.assertEqual((ft, tid, sq, plen), (gw.WS_AUDIO_TYPE_DOWNLINK, 1, 0, len(tts_bin) - 8))
+                self.assertEqual((tts_end["type"], tts_end["turn_id"]), ("tts_end", 1))
+            finally:
+                ws.close()
+
+    def test_ws_barge_in_aborts_turn_and_allows_next_turn(self):
+        with env(VB_DEVICE_TOKEN="", VB_REQUIRE_DEVICE_TOKEN="0", VB_ASR_MODE="stub", VB_MODEL_MODE="echo"):
+            ws = gw.WsClient("ws://127.0.0.1:%d/v1/ws" % self.port, timeout=5.0)
+            ws.connect()
+            try:
+                ws.send_text(json.dumps({
+                    "type": "hello", "version": 1, "device_id": "xr-ws-2",
+                    "session_id": "s-ws-2", "codec": "ima_adpcm", "sample_rate": 16000,
+                }))
+                self.assertEqual(json.loads(ws.recv_message())["type"], "hello_ack")
+
+                # Start turn 1, send one chunk, then barge-in before utterance_end
+                ws.send_text(json.dumps({"type": "utterance_start", "turn_id": 1, "sample_rate": 16000}))
+                part = b"\x11" * 160
+                ws.send_binary(struct.pack(gw.WS_AUDIO_HDR_FMT, gw.WS_AUDIO_TYPE_UPLINK, 1, 1, 0, len(part)) + part)
+                ws.send_text(json.dumps({"type": "barge_in", "turn_id": 1, "reason": "button"}))
+                aborted = json.loads(ws.recv_message())
+                self.assertEqual((aborted["type"], aborted["turn_id"]), ("turn_aborted", 1))
+
+                # Immediately start turn 2 and complete cleanly
+                ws.send_text(json.dumps({"type": "utterance_start", "turn_id": 2, "sample_rate": 16000}))
+                adpcm = ima_adpcm_encode_reference(synth_pcm(16000, 200))
+                ws.send_binary(struct.pack(gw.WS_AUDIO_HDR_FMT, gw.WS_AUDIO_TYPE_UPLINK, 3, 2, 0, len(adpcm)) + adpcm)
+                ws.send_text(json.dumps({"type": "utterance_end", "turn_id": 2, "sample_count": 3200, "duration_ms": 200}))
+                self.assertEqual((json.loads(ws.recv_message())["type"], ), ("asr_final",))
+                self.assertEqual((json.loads(ws.recv_message())["type"], ), ("llm_final",))
+                self.assertEqual((json.loads(ws.recv_message())["type"], ), ("tts_start",))
+                self.assertIsInstance(ws.recv_message(), bytes)
+                self.assertEqual((json.loads(ws.recv_message())["type"], ), ("tts_end",))
+            finally:
+                ws.close()
+
+
 if __name__ == "__main__":
     unittest.main()

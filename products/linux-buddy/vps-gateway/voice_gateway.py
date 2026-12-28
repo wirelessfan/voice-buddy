@@ -774,6 +774,179 @@ def handle_chat(handler):
         json_response(handler, 502, {"error": "model_unavailable"})
 
 
+
+# --------------------------------------------------------------------------- /v1/ws server
+WS_AUDIO_HDR_FMT = "<BBHHH"
+WS_AUDIO_HDR_LEN = 8
+WS_AUDIO_TYPE_UPLINK = 0x01
+WS_AUDIO_TYPE_DOWNLINK = 0x02
+WS_AUDIO_FLAG_FIRST = 0x01
+WS_AUDIO_FLAG_LAST = 0x02
+
+
+def ws_encode_server_frame(opcode, payload):
+    """RFC 6455 server->client frame (unmasked)."""
+    length = len(payload)
+    header = bytes([0x80 | opcode])
+    if length < 126:
+        header += bytes([length])
+    elif length < 65536:
+        header += bytes([126]) + struct.pack(">H", length)
+    else:
+        header += bytes([127]) + struct.pack(">Q", length)
+    return header + payload
+
+
+def ws_send_json(sock, obj):
+    sock.sendall(ws_encode_server_frame(0x1, json.dumps(obj, ensure_ascii=False).encode("utf-8")))
+
+
+def ws_send_audio(sock, frame_type, flags, turn_id, seq, data):
+    hdr = struct.pack(WS_AUDIO_HDR_FMT, frame_type, flags, turn_id & 0xFFFF, seq & 0xFFFF, len(data))
+    sock.sendall(ws_encode_server_frame(0x2, hdr + data))
+
+
+def handle_ws(handler):
+    """GET /v1/ws: RFC 6455 bidirectional streaming voice endpoint (coexists with /v1/audio)."""
+    problem = device_auth_problem(handler.headers)
+    if problem:
+        METRICS.inc("vb_requests_total", path="/v1/ws", status="401")
+        json_response(handler, 401, {"error": "unauthorized", "detail": problem})
+        return
+    upgrade = handler.headers.get("Upgrade", "").lower()
+    connection = handler.headers.get("Connection", "").lower()
+    key = handler.headers.get("Sec-WebSocket-Key", "").strip()
+    if upgrade != "websocket" or "upgrade" not in connection or not key:
+        METRICS.inc("vb_requests_total", path="/v1/ws", status="400")
+        json_response(handler, 400, {"error": "bad_ws_request", "detail": "missing WebSocket upgrade headers"})
+        return
+
+    accept = WsClient.accept_key(key)
+    sock = handler.connection
+    resp = (
+        "HTTP/1.1 101 Switching Protocols\r\n"
+        "Upgrade: websocket\r\n"
+        "Connection: Upgrade\r\n"
+        "Sec-WebSocket-Accept: %s\r\n\r\n" % accept
+    ).encode("ascii")
+    sock.sendall(resp)
+    handler.close_connection = True
+    METRICS.inc("vb_requests_total", path="/v1/ws", status="101")
+
+    sock.settimeout(env_float("VB_WS_IDLE_TIMEOUT", 30.0))
+
+    def read_exact(count):
+        buf = b""
+        while len(buf) < count:
+            chunk = sock.recv(min(65536, count - len(buf)))
+            if not chunk:
+                raise WsError("connection closed")
+            buf += chunk
+        return buf
+
+    session = {"device_id": "ws-device", "session_id": "ws-session", "sample_rate": 16000, "profile": "standard"}
+    active_turn = None
+    aborted_turns = set()
+
+    try:
+        while True:
+            fin, opcode, payload = WsClient.read_frame(read_exact)
+            if opcode == 0x8:
+                try:
+                    sock.sendall(ws_encode_server_frame(0x8, b""))
+                except OSError:
+                    pass
+                break
+            if opcode == 0x9:
+                sock.sendall(ws_encode_server_frame(0xA, payload))
+                continue
+            if opcode == 0xA:
+                continue
+
+            if opcode == 0x1:
+                try:
+                    msg = json.loads(payload.decode("utf-8"))
+                except (UnicodeDecodeError, json.JSONDecodeError):
+                    ws_send_json(sock, {"type": "error", "turn_id": 0, "error": "bad_json", "detail": "invalid JSON"})
+                    continue
+                mtype = msg.get("type", "")
+                if mtype == "hello":
+                    session["device_id"] = str(msg.get("device_id", session["device_id"]))[:64]
+                    session["session_id"] = str(msg.get("session_id", session["session_id"]))[:64]
+                    sr = parse_int(str(msg.get("sample_rate", 16000)))
+                    if sr in (8000, 16000):
+                        session["sample_rate"] = sr
+                    session["profile"] = "low_cost" if session["sample_rate"] == 8000 else "standard"
+                    ws_send_json(sock, {"type": "hello_ack", "version": PROTO_VERSION, "session_id": session["session_id"]})
+                elif mtype == "utterance_start":
+                    turn_id = int(msg.get("turn_id", 0)) & 0xFFFF
+                    sr = parse_int(str(msg.get("sample_rate", session["sample_rate"])))
+                    if sr in (8000, 16000):
+                        session["sample_rate"] = sr
+                    active_turn = {"turn_id": turn_id, "adpcm": bytearray(), "chunks": 0}
+                elif mtype == "barge_in":
+                    turn_id = int(msg.get("turn_id", 0)) & 0xFFFF
+                    aborted_turns.add(turn_id)
+                    if active_turn is not None and active_turn["turn_id"] == turn_id:
+                        active_turn = None
+                    ws_send_json(sock, {"type": "turn_aborted", "turn_id": turn_id})
+                elif mtype == "utterance_end":
+                    turn_id = int(msg.get("turn_id", 0)) & 0xFFFF
+                    if turn_id in aborted_turns:
+                        ws_send_json(sock, {"type": "turn_aborted", "turn_id": turn_id})
+                        continue
+                    if active_turn is None or active_turn["turn_id"] != turn_id:
+                        ws_send_json(sock, {"type": "error", "turn_id": turn_id, "error": "bad_turn", "detail": "no active turn"})
+                        continue
+                    raw_adpcm = bytes(active_turn["adpcm"])
+                    active_turn = None
+                    if not raw_adpcm:
+                        ws_send_json(sock, {"type": "error", "turn_id": turn_id, "error": "empty_audio", "detail": "no audio chunks received"})
+                        continue
+                    pcm16, _ = ima_adpcm_decode(raw_adpcm)
+                    sample_count = msg.get("sample_count")
+                    if isinstance(sample_count, int) and 0 < sample_count * 2 <= len(pcm16):
+                        pcm16 = pcm16[:sample_count * 2]
+                    try:
+                        transcript, _, _ = transcribe(pcm16, session["sample_rate"], 1, dict(session))
+                        transcript = clean_text(transcript, MAX_TRANSCRIPT)
+                        transcript = transcript.encode("utf-8")[:384].decode("utf-8", errors="ignore")
+                        if not transcript:
+                            raise AsrEmpty("empty transcript")
+                    except (AsrError, AsrEmpty, AsrTimeout) as exc:
+                        ws_send_json(sock, {"type": "error", "turn_id": turn_id, "error": "asr_unavailable", "detail": str(exc)})
+                        continue
+                    ws_send_json(sock, {"type": "asr_final", "turn_id": turn_id, "text": transcript})
+                    try:
+                        answer = short_text(model_answer(transcript))
+                    except Exception as exc:
+                        ws_send_json(sock, {"type": "error", "turn_id": turn_id, "error": "model_unavailable", "detail": type(exc).__name__})
+                        continue
+                    ws_send_json(sock, {"type": "llm_final", "turn_id": turn_id, "text": answer})
+                    ws_send_json(sock, {"type": "tts_start", "turn_id": turn_id, "codec": "ima_adpcm", "sample_rate": session["sample_rate"]})
+                    # Emit one bounded silent IMA-ADPCM TTS placeholder chunk (real TTS adapter plugs in here)
+                    ws_send_audio(sock, WS_AUDIO_TYPE_DOWNLINK, WS_AUDIO_FLAG_FIRST | WS_AUDIO_FLAG_LAST,
+                                  turn_id, 0, b"\x00" * 160)
+                    ws_send_json(sock, {"type": "tts_end", "turn_id": turn_id})
+                else:
+                    ws_send_json(sock, {"type": "error", "turn_id": 0, "error": "unknown_type", "detail": str(mtype)})
+            elif opcode == 0x2:
+                if len(payload) < WS_AUDIO_HDR_LEN:
+                    ws_send_json(sock, {"type": "error", "turn_id": 0, "error": "bad_binary", "detail": "short audio header"})
+                    continue
+                frame_type, flags, turn_id, seq, payload_len = struct.unpack(WS_AUDIO_HDR_FMT, payload[:WS_AUDIO_HDR_LEN])
+                if frame_type != WS_AUDIO_TYPE_UPLINK or WS_AUDIO_HDR_LEN + payload_len > len(payload):
+                    ws_send_json(sock, {"type": "error", "turn_id": turn_id, "error": "bad_binary", "detail": "invalid audio frame"})
+                    continue
+                if turn_id in aborted_turns:
+                    continue
+                if active_turn is not None and active_turn["turn_id"] == turn_id:
+                    active_turn["adpcm"].extend(payload[WS_AUDIO_HDR_LEN:WS_AUDIO_HDR_LEN + payload_len])
+                    active_turn["chunks"] += 1
+    except (WsError, OSError, TimeoutError, socket.timeout):
+        pass
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = SERVER_VERSION
     sys_version = ""
@@ -784,6 +957,8 @@ class Handler(BaseHTTPRequestHandler):
             json_response(self, 200, {"ok": True, "service": "voice-buddy-gateway"})
         elif path == "/metrics":
             self.serve_metrics()
+        elif path == "/v1/ws":
+            handle_ws(self)
         else:
             json_response(self, 404, {"error": "not_found"})
 
