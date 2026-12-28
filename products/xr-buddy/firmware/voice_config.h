@@ -66,6 +66,9 @@
 #ifndef VB_VOICE_MAX_RUN_MS
 #define VB_VOICE_MAX_RUN_MS 0xffffffffu /* hardware: loop until reset */
 #endif
+#ifndef VB_VOICE_IDLE_SLEEP_MS
+#define VB_VOICE_IDLE_SLEEP_MS 0u   /* 0 = idle sleep disabled; QEMU 100-round runs keep it 0 */
+#endif
 #ifndef VB_VOICE_NTP_SERVER
 #define VB_VOICE_NTP_SERVER NULL
 #endif

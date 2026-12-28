@@ -197,6 +197,12 @@ jobs:
             --mic-file "$PWD/products/xr-buddy/qemu/fixtures/hello_16k.pcm" \
             --timeout 480 --log "$RUNNER_TEMP/qtest/voice.log"
           test "$(grep -a -c 'audio device=qemu-voice-0001' "$RUNNER_TEMP/gateway-voice.log")" -eq 100
+      - name: build and run the P5 PM / Flash / NV / OTA self-test
+        run: |
+          set -euo pipefail
+          make -C products/xr-buddy/qemu/fw/gcc ROOT_PATH="$PWD/xr872-sdk" CC_DIR="$PWD/xpack/bin"             NETWORK_ONLY=y VB_APP=p5 __CONFIG_ROM=y             -j"$(nproc)" all
+          ls -l products/xr-buddy/qemu/fw/gcc/vb_p5.axf
+          python3 products/xr-buddy/qemu/run-p5.py             --qemu "$PWD/out/qemu-system-arm" --rom "$PWD/out/xr872_rom.bin"             --firmware "$PWD/products/xr-buddy/qemu/fw/gcc/vb_p5.axf"             --timeout 120 --log "$RUNNER_TEMP/qtest/p5.log"
       - uses: actions/upload-artifact@v4
         with:
           name: xr-buddy-qemu-kit

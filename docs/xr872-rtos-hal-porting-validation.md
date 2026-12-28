@@ -160,10 +160,64 @@ Linux QEMU 来自 `wirelessfan/qemu-ext` 提交 `b7dc4cef09360358785e64c891db652
 - AEC 仍不注册；`vb_voice_app` 不依赖 `vb_aec_ops`（可选旁路）。
 - `resolve()` 不重试 DNS（连接失败由 session 回 LISTEN，下一轮重试）；`xr872_net_lwip` 4 连接槽不变。
 
-## P5 PM / Flash / OTA — 未开始
+## P5 PM / Flash / OTA — QEMU 已验（PM 硬件 suspend 待样机验证）
 
-`vb_pm_ops/vb_ota_ops` 未实现；XR872 契约为 `rollback_supported=false`；Flash 分区表
-（`sdk_ref/docs/01_FLASH_LAYOUT.md`）与样机交叉确认后再开放写入。
+新增 port：
+- `port/xr872_flash.h/.c`：Flash 只读识别（JEDEC/容量/最小擦除，`min(SDK, 8 MiB)`
+  可信容量，SDK 无 0xEF4017 条目回退 default 128 MB 的防御）、冻结 8 MB 布局常量
+  （boot 32K / slot0 988K / sysinfo 4K / OTA cfg 4K / slot1 988K / scratch 64K /
+  NV 2×4K / golden 1.875 MiB，见 `config/FLASH_LAYOUT.md`）、有界 read/erase/program、
+  scratch 自检区、NV 双扇区 ping-pong（头 20B + CRC32 + seq，坏新扇区回退旧记录）、
+  CRC32。
+- `port/xr872_ota.h/.c`：`vb_ota_ops_t` v0.4.0（`begin`=`ota_push_init/start`；`write`
+  =`ota_push_data`；`verify_and_switch`=`ota_push_finish`（`image_check_sections` +
+  可选 `0x0055AAFF` verify data → `image_set_cfg`）+ 必调 `ota_push_stop`，失败 boot cfg
+  不变；`confirm` 幂等 OK；`rollback`=NULL 且 `rollback_supported=false`；`abort`
+  =`ota_push_stop`；`get_info` IDLE/`image_get_size()`）；`vb_xr872_ota_layout_check()`
+  校验 boot header 与冻结几何；golden `store/info/restore`（CRC32 校验，经同一
+  begin/write/verify 路径装回）；`ota_update_file/http_*` 桩避免拉入第二套
+  HTTP/mbedTLS/FatFs。完整性 = SDK 16-bit 节校验和（无签名），下载通道需 HTTPS+令牌。
+- `port/xr872_pm.h/.c`：`vb_pm_ops_t` v0.5.0（LIGHT→`PM_MODE_SLEEP`，STANDBY→
+  `PM_MODE_STANDBY`，DEEP→`PM_MODE_HIBERNATION` 仅硬件 profile 声明；`HAL_Wakeup_SetIO`
+  IO3=PA07 TALK、`HAL_Wakeup_SetTimer`、`HAL_Wakeup_ClrIO/ClrTimer` 每次完整重配；
+  `HAL_Wakeup_GetEvent` 归一 GPIO/RTC/WIFI/UNKNOWN；`boot_wake=0` 待样机；硬件 enter
+  先静音 PA、LIGHT 配 UART0 bypass、SDK suspend 回调停 codec/DMA，唤醒后恢复 PA
+  输出/静音与 TALK EINT；STANDBY+WIFI 需 `vb_xr872_pm_wlan_ps_armed()`）。硬件构建
+  定义强 `vPortSuppressTicksAndSleep()` 门控 tickless（`__CONFIG_ROM_FREERTOS=n` 源码
+  重建 `libfreertos.a`）。
+- `app/voice_main.c`：持 `vb_pm_sm` 休眠锁（CAPTURE/UPLOAD/NET 由状态机同步，
+  OTA 位保留），READY 且无锁时 `idle_sleep` 走 `vb_pm_sm_sleep(LIGHT, RTC|GPIO, ms)`；
+  QEMU 默认 `VB_VOICE_IDLE_SLEEP_MS=0`（PM 代码不进 QEMU 镜像以保 TLS 堆，PM
+  QEMU 行为由 `VB_APP=p5` 自检覆盖；`VB_VOICE_IDLE_SLEEP_MS>0` 时 QEMU voice 也编译
+  PM 集成）。
+- `app/p5_main.c` + `port/xr872_p5.mk`（`VB_APP=p5`）+ `qemu/run-p5.py` +
+  `qemu/tools/make_ota_fixture.py`：QEMU 8 MiB flash fixture 上的 P5 自检（Flash 识别/
+  边界/scratch、NV ping-pong+损坏回退+CRC32 向量、OTA 布局/成功切换/坏镜像拒绝且
+  cfg 不变/golden/`vb_ota_sm` ARMED+rollback 不支持、PM 能力/全部唤醒组合/参数拒绝/
+  `vb_pm_sm` 锁阻塞与唤醒事件）。
+- 构建：`qemu/fw/gcc/localconfig.mk` `__CONFIG_OTA=y`；硬件 profile（`VB_BOARD_DEFINE`）
+  `__CONFIG_ROM_FREERTOS=n`；`qemu/fw/gcc/Makefile` `VB_APP=p5`、`VB_SDK_LIB_DIR` 对
+  qtest/NETWORK_ONLY 生效、voice stamp 加 `VB_VOICE_IDLE_SLEEP_MS`/`VB_VOICE_TRIGGER_GAP_MS`。
+
+### QEMU guest 验证（WSL，Linux QEMU `b7dc4ce`，SDK `6a3c553`，stub 网关）
+
+| 项 | 命令 | 结果 |
+|---|---|---|
+| P5 自检（8 MiB flash fixture） | `python3 products/xr-buddy/qemu/run-p5.py --qemu $QEMU --rom $ROM --firmware products/xr-buddy/qemu/fw/gcc/vb_p5.axf` | `[p5] result=0`：flash jedec=000000(QEMU) cap=8 MiB erase=4096 writable=1；NV 回退、golden_restore rc=0；`vb_ota_sm armed, rollback_supported=false`；pm mode_caps=0x6 light/standby 0x3 boot=0、enters=4 fail=0、sm sleep=2 wake=2 blocked=1 |
+| Voice 100 轮（PM 集成后） | `make ... VB_APP=voice VB_VOICE_ROUNDS=100` + `wsl_voice_run.sh` | `answers=100 errors=6 result=0`，`frames_dropped=0`、`pipe_failures=0`（`-7` 为已知短暂连接失败，下轮恢复） |
+| 取消注入 每 3 次 | `VB_VOICE_ROUNDS=6 VB_VOICE_CANCEL_EVERY=3` | `answers=6 canceled=2`、`cloud uploads=8 ok=6 fail=0` |
+| 休眠循环（READY 间隙） | `VB_VOICE_ROUNDS=2 VB_VOICE_IDLE_SLEEP_MS=50 VB_VOICE_TRIGGER_GAP_MS=5000` | `answers=2 result=0 pm_sleeps=616`，`wake=0x3`（QEMU 模拟 enter/返回与唤醒事件） |
+| 硬件 DBG voice（XIP，含 PM 集成） | `make -C products/xr-buddy/firmware/gcc VB_APP=voice VB_BOARD=dbg __CONFIG_ROM=y __CONFIG_XIP=y VB_SDK_LIB_DIR=/root/vb/vbxip-libs-new` | rc=0，text 448396 / data 2416 / bss 172504（`vb_voice.axf`、`vb_voice_xip.bin`） |
+| 既有回归 | qtest `all`、`VB_APP=p5`、`sdk/common test`、`xr-buddy/tests`、`host-buddy` | 全部通过（qtest text 127140，p5 58244，host-buddy PM/OTA SM 通过） |
+
+- 硬件 PM suspend/唤醒源（`pm_enter_mode` 真进入、UART0 bypass、PA 静音、SDK suspend
+  回调）、真实电流、唤醒稳定性、物理掉电恢复、`boot_wake` 判定：**待样机验证**。
+- `vendor` FreeRTOS tickless 门控：硬件 profile 用源码 `libfreertos.a` 的强
+  `vPortSuppressTicksAndSleep` 覆盖 weak 实现（`__CONFIG_ROM_FREERTOS=n`）；QEMU 保留
+  ROM FreeRTOS（不跑真实 suspend，SRAM 容量有限）。
+- HTTPS 自签 CA 回归需在未加 PM 集成的 QEMU 镜像上运行（PM+OTA 代码占 SRAM 堆致
+  TLS 握手 heap 不足，见 §P4/已知限制）；最终树默认 `VB_VOICE_IDLE_SLEEP_MS=0` 且
+  QEMU voice 不编译 flash/ota/pm 源码，100 轮与取消回归保持通过。
 
 ## 本阶段未做/未验证（如实标注）
 
@@ -171,7 +225,7 @@ Linux QEMU 来自 `wirelessfan/qemu-ext` 提交 `b7dc4cef09360358785e64c891db652
   声学与 RF 均 **待样机验证**；`VB_APP=voice` 硬件只完成交叉编译，未上板。
 - `heap_free_bytes()` 仍为 0（ROM/newlib 无 free-size 查询）；任务栈高水位接口已提供
   （`vb_xr872_osal_task_stack_min_free`），未做运行期预算报告。
-- P5 未实施。
+- P5 硬件 suspend/唤醒、`boot_wake`、物理掉电恢复与真实电流待样机验证。
 - 真实 VPS/ASR 语音联调未执行（本地仅 stub ASR/echo model）；HTTPS 仅有自签本地联调。
 
 ## 复现命令（本次实际执行）
@@ -211,4 +265,12 @@ QEMU_EXE=... ROM_FILE=... FW_AXF=products/xr-buddy/qemu/fw/gcc/vb_qemu.axf OUT_D
   RUN_TIMEOUT=180 PYTHON=python3 VB_QEMU_MOCK=0 bash products/xr-buddy/qemu/run-qtest.sh
 # 部署状态机（含新的 port/sdk-common 固件判定）
 bash products/linux-buddy/vps-gateway/tests/deploy_sim.sh     # 84 ok（WSL root）
+# P5 复现命令
+make -C products/xr-buddy/qemu/fw/gcc ROOT_PATH=$SDK CC_DIR=$CC VB_SDK_LIB_DIR=$LIBS -j8 all VB_NET_PORT=18082   # qtest
+make -C products/xr-buddy/qemu/fw/gcc ROOT_PATH=$SDK CC_DIR=$CC NETWORK_ONLY=y VB_APP=p5 __CONFIG_ROM=y VB_SDK_LIB_DIR=$LIBS -j8 all
+python3 products/xr-buddy/qemu/run-p5.py --qemu $QEMU --rom $ROM --firmware products/xr-buddy/qemu/fw/gcc/vb_p5.axf
+make -C products/xr-buddy/qemu/fw/gcc ROOT_PATH=$SDK CC_DIR=$CC NETWORK_ONLY=y VB_APP=voice __CONFIG_ROM=y \
+  VB_SDK_LIB_DIR=$LIBS -j8 all VB_NET_PORT=18082 VB_VOICE_ROUNDS=2 VB_VOICE_IDLE_SLEEP_MS=50 VB_VOICE_TRIGGER_GAP_MS=5000
+make -C products/xr-buddy/firmware/gcc ROOT_PATH=$SDK CC_DIR=$CC VB_APP=voice VB_BOARD=dbg __CONFIG_ROM=y \
+  __CONFIG_XIP=y VB_SDK_LIB_DIR=$XIPLIBS __CONFIG_ROM_FREERTOS=n __CONFIG_OTA=y -j8 all VB_NET_PORT=18082 VB_VOICE_ROUNDS=0
 ```

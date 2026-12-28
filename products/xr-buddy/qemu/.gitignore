@@ -23,4 +23,8 @@ fw/gcc/vb_voice.bin
 fw/gcc/vb_voice_xip.bin
 fw/gcc/vb_voice.map
 fw/gcc/vb_voice_config.stamp
+# P5 self-test build (VB_APP=p5)
+fw/gcc/vb_p5.axf
+fw/gcc/vb_p5.bin
+fw/gcc/vb_p5.map
 __pycache__/

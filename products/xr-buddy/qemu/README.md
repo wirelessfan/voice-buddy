@@ -217,3 +217,22 @@ bin\qemu-system-arm.exe -M xr872 -nographic -semihosting -audiodev none,id=a ^
 3. 真实 AEC/3A 算法效果与回声抑制指标（QEMU 仅验证驱动与 DMA 通路）
 4. WiFi/RF 校准、天线匹配与吞吐
 5. 功耗、睡眠唤醒与温升；DBG/PROD 两版电气等价性核对
+
+### P5 self-test (VB_APP=p5)
+
+`run-p5.py` builds the 8 MiB flash fixture (`tools/make_ota_fixture.py`: boot header with
+the frozen OTA geometry, slot-0 image at 0x8000, OTA cfg seq 0 VERIFIED, candidate image at
+0x300000) and boots `vb_p5.axf` on the `xr872` machine with
+`-global xr872-flashc.flash-file=<fixture> -global xr872-flashc.flash-size=8388608`.
+The guest self-test runs Flash probe/bounds/scratch, NV ping-pong + corruption fallback +
+CRC32, OTA layout/switch/corrupt rejection/golden restore + `vb_ota_sm` ARMED with
+`rollback_supported=false`, and the PM (`vb_pm_ops`/`vb_pm_sm`) capability, argument,
+lock-blocking and wake-normalisation checks; success is `[p5] result=0`.
+
+```bash
+make -C products/xr-buddy/qemu/fw/gcc ROOT_PATH=$XR_SDK CC_DIR=$ARM_GCC_BIN      NETWORK_ONLY=y VB_APP=p5 __CONFIG_ROM=y -j8 all
+python3 products/xr-buddy/qemu/run-p5.py --qemu $QEMU --rom $ROM      --firmware products/xr-buddy/qemu/fw/gcc/vb_p5.axf
+```
+
+The QEMU `xr872-flashc` model answers RDID with all zeros; the port accepts the all-zero
+id only in `VB_XR872_QEMU` builds. Real 8 MB layout and recovery: `config/FLASH_LAYOUT.md`.

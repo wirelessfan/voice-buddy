@@ -72,3 +72,9 @@
 | 功放使能引脚 | `PA15` | EVB 参考 `PA23`（QEMU 板 `board_config.c`） | `xr872_board.c` 的 `pa_switch_ctl` |
 | 调试串口 | UART0 115200 | UART0 115200 | `BOARD_UART_BAUD_RATE` |
 | 日志等级 | DBG：DEBUG/INFO；PROD：WARN/ERROR | 默认 INFO | `VB_LOG_LEVEL` |
+
+## 7. Flash 布局与恢复（P5）
+
+冻结的 8 MB Flash 布局（boot 32 KiB、slot 0/1 各 988 KiB、sysinfo/OTA cfg 4 KiB、
+scratch 64 KiB、NV 2×4 KiB、golden 1.875 MiB）和恢复方案见 `FLASH_LAYOUT.md`，
+代码常量在 `../port/xr872_flash.h`。

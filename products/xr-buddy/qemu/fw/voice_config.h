@@ -54,6 +54,9 @@
 #ifndef VB_VOICE_MAX_RUN_MS
 #define VB_VOICE_MAX_RUN_MS 600000u  /* 10 min upper bound for the 100-round run */
 #endif
+#ifndef VB_VOICE_IDLE_SLEEP_MS
+#define VB_VOICE_IDLE_SLEEP_MS 0u   /* 0 = idle sleep disabled; QEMU 100-round runs keep it 0 */
+#endif
 #ifndef VB_VOICE_NTP_SERVER
 #define VB_VOICE_NTP_SERVER NULL     /* default pool.ntp.org; QEMU sets it */
 #endif

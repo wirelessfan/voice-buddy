@@ -79,3 +79,29 @@ boot 0K / app 32K / app_xip 280K / wlan…），目标板 W25Q64JV 是 8 MB，�
 | XIP 构建 + 镜像 | `__CONFIG_XIP=y` + `make image` | rc=0，`xr_system.img` 1,042,264 B |
 | 网络组合仍可编译 | `VB_BOARD=dbg VB_APP=network` | text 335404 / bss 63232 |
 | 真板引脚电平、KEY 消抖、PA 时序、WDG 复位、40 MHz 起振、Flash/烧写 | — | **待样机验证** |
+
+## 5. P5: PM / Flash / NV / OTA（软件已验，硬件项待样机）
+
+### Flash 与恢复
+
+- 8 MB 冻结布局见 `products/xr-buddy/config/FLASH_LAYOUT.md`：boot 32 KiB、slot 0/1 各
+  988 KiB、sysinfo/OTA cfg 4 KiB、scratch 64 KiB、NV 2×4 KiB、golden 1.875 MiB。
+- `xr872_ota_layout_check()` 校验 boot header（`mkimage -O` 写 `priv[0..2]`）与上述几何；
+  构建产物 `firmware/image/xr872/xr_system.img` 与当前 `image.cfg`（OTA 1024K/4K）。
+- 恢复（非 A/B）：golden store/restore（`0x220000`）→ SDK bootloader 槽回退（坏槽自动
+  试另一槽）→ UART0 下载模式（`J2` 短接 + `SW1`）。三者都需样机上做物理掉电与双槽损坏
+  注入验证，见 `FLASH_LAYOUT.md` §5。
+
+### PM
+
+- `VB_BOARD=dbg/evb` 构建把 `port/xr872_pm.c` 编入 voice app：`vb_pm_sm` 休眠锁由
+  voice 主循环按 CAPTURE/UPLOAD/NET 状态维护，READY 且无锁时按 `VB_VOICE_IDLE_SLEEP_MS`
+  （默认 0=关）走 `vb_pm_sm_sleep(LIGHT, RTC|GPIO, ms)`；`VB_VOICE_IDLE_SLEEP_MS>0` 时
+  硬件进入 `pm_enter_mode(PM_MODE_SLEEP)`，UART0 bypass、PA 静音、SDK 回调停/起 codec/DMA，
+  唤醒恢复 PA 输出与 TALK EINT。
+- 硬件 profile 的 SDK 库须用 `__CONFIG_ROM_FREERTOS=n` 重建（`localconfig.mk` 已按
+  `VB_BOARD_DEFINE` 自动启用），强定义 `vPortSuppressTicksAndSleep()` 门控 tickless
+  idle；示例：
+  `make -C products/xr-buddy/qemu/fw/gcc ROOT_PATH=$SDK CC_DIR=$ARM_GCC_BIN INSTALL_PATH=$XIPLIBS __CONFIG_XIP=y __CONFIG_ROM_FREERTOS=n __CONFIG_OTA=y sdk-libs-clean sdk-libs`，
+  再用 `VB_SDK_LIB_DIR=$XIPLIBS` 构建 firmware。
+- 真实电流、唤醒源稳定性、深睡 `boot_wake` 判定：**待样机验证**。

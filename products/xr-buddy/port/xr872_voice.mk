@@ -27,6 +27,15 @@ SRCS += $(VB_PORT)/xr872_board
 else
 $(error VB_NET_BACKEND must be hw or qemu)
 endif
+# P5 PM integration: hardware profiles always; QEMU builds only when
+# VB_VOICE_IDLE_SLEEP_MS is non-zero (the 456 KiB SRAM image needs every KiB
+# for the TLS handshake). xr872_pm.c defines the tickless-idle gate only in
+# hardware builds.
+ifneq ($(VB_BOARD_DEFINE),)
+SRCS += $(VB_PORT)/xr872_pm $(VB_COMMON)/src/vb_pm_sm
+else ifneq ($(filter-out 0,$(VB_VOICE_IDLE_SLEEP_MS)),)
+SRCS += $(VB_PORT)/xr872_pm $(VB_COMMON)/src/vb_pm_sm
+endif
 
 PRJ_EXTRA_SYMBOLS += -DVB_APP_VOICE=1
 # The TLS port (port/xr872_tls.c) is compiled with the custom mbed TLS config
@@ -58,4 +67,10 @@ PRJ_EXTRA_SYMBOLS += -DVB_VOICE_SERVER_NAME=\"$(VB_VOICE_SERVER_NAME)\"
 endif
 ifneq ($(VB_VOICE_NTP_SERVER),)
 PRJ_EXTRA_SYMBOLS += -DVB_VOICE_NTP_SERVER=\"$(VB_VOICE_NTP_SERVER)\"
+endif
+ifneq ($(VB_VOICE_IDLE_SLEEP_MS),)
+PRJ_EXTRA_SYMBOLS += -DVB_VOICE_IDLE_SLEEP_MS=$(VB_VOICE_IDLE_SLEEP_MS)u
+endif
+ifneq ($(VB_VOICE_TRIGGER_GAP_MS),)
+PRJ_EXTRA_SYMBOLS += -DVB_VOICE_TRIGGER_GAP_MS=$(VB_VOICE_TRIGGER_GAP_MS)u
 endif

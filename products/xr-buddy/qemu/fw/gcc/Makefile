@@ -71,8 +71,10 @@ ifeq ($(NETWORK_ONLY),y)
     PROJECT := vb_network
   else ifeq ($(VB_APP),voice)
     PROJECT := vb_voice
+  else ifeq ($(VB_APP),p5)
+    PROJECT := vb_p5
   else
-    $(error VB_APP must be network, bringup or voice)
+    $(error VB_APP must be network, bringup, voice or p5)
   endif
 endif
 PRJ_ROOT_PATH := $(abspath ..)
@@ -129,6 +131,9 @@ else
     PRJ_EXTRA_SYMBOLS += -DVB_APP_BRINGUP=1
   else ifeq ($(VB_APP),voice)
     include $(VB_ROOT)/products/xr-buddy/port/xr872_voice.mk
+  else ifeq ($(VB_APP),p5)
+    # P5 guest self-test: Flash/NV/OTA/PM port on the 8 MiB flash fixture
+    include $(VB_ROOT)/products/xr-buddy/port/xr872_p5.mk
   else
     include $(VB_ROOT)/products/xr-buddy/port/xr872_network.mk
     SRCS += $(VB_ROOT)/products/xr-buddy/app/network_main
@@ -208,13 +213,16 @@ endif
 # ----------------------------------------------------------------------------
 include $(PRJ_MAKE_RULES)
 
+# Use isolated SDK archives when building the port outside the vendor tree
+# (both the qtest and the NETWORK_ONLY link rules use project.mk's
+# LIBRARY_PATHS; the isolated dir must come first so its libfreertos.a /
+# libpm.a are found when the default SDK lib dir was built differently).
+ifneq ($(VB_SDK_LIB_DIR),)
+  LIBRARY_PATHS := $(foreach dir,$(VB_SDK_LIB_DIR),-L$(dir)) $(LIBRARY_PATHS)
+endif
 ifeq ($(NETWORK_ONLY),y)
   ifneq ($(NETWORK_HOLD_MS),)
     CC_SYMBOLS += -DVB_NETWORK_HOLD_MS=$(NETWORK_HOLD_MS)u
-  endif
-  # Use isolated SDK archives when building the port outside the vendor tree.
-  ifneq ($(VB_SDK_LIB_DIR),)
-    LIBRARY_PATHS := $(foreach dir,$(VB_SDK_LIB_DIR),-L$(dir)) $(LIBRARY_PATHS)
   endif
   $(PROJECT).$(ELF_EXT): $(OBJS) $(if $(VB_MBEDTLS_LIB),$(VB_MBEDTLS_LIB))
 	$(Q)$(CC) -E -P -CC $(CC_SYMBOLS) -o $(PROJECT_LD) - < $(LINKER_SCRIPT)
@@ -250,7 +258,7 @@ FORCE:
 vb_voice_config.stamp: FORCE
 	@printf '%s|%s|%s|%s|%s|%s|%s|%s\n' '$(VB_VOICE_URL)' '$(VB_VOICE_TOKEN)' \
 	  '$(VB_VOICE_ROUNDS)' '$(VB_VOICE_CANCEL_EVERY)' '$(VB_VOICE_SERVER_NAME)' \
-	  '$(VB_VOICE_NTP_SERVER)' '$(VB_VOICE_CA_FILE)' '$(VB_VOICE_ROUNDS)' > $@.tmp
+	  '$(VB_VOICE_NTP_SERVER)' '$(VB_VOICE_CA_FILE)' '$(VB_VOICE_ROUNDS)' \n	  '$(VB_VOICE_IDLE_SLEEP_MS)' '$(VB_VOICE_TRIGGER_GAP_MS)' > $@.tmp
 	@if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv -f $@.tmp $@; fi
 $(call vb_object,$(VB_ROOT)/products/xr-buddy/app/voice_main): vb_voice_config.stamp
 endif

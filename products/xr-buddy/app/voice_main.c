@@ -25,6 +25,15 @@
 #include "xr872_cloud.h"
 #include "xr872_osal.h"
 
+/* PM integration (sleep caps, sleep locks, idle sleep) is built for hardware
+ * profiles always and for QEMU builds only when VB_VOICE_IDLE_SLEEP_MS > 0:
+ * the 456 KiB SRAM QEMU image needs every KiB for the TLS handshake. */
+#if (VB_VOICE_IDLE_SLEEP_MS > 0u) || defined(VB_BOARD_DBG) || defined(VB_BOARD_EVB)
+#include "xr872_pm.h"
+#include "vb_pm_sm.h"
+#define VB_VOICE_PM_APP 1
+#endif
+
 #include "common/framework/platform_init.h"
 #include "kernel/os/os.h"
 #include <stdio.h>
@@ -49,6 +58,27 @@ static vb_xr872_cloud_t cloud;
 static vb_voice_app_t app;
 static uint32_t g_errors;
 static uint32_t g_round;
+#ifdef VB_VOICE_PM_APP
+static vb_xr872_pm_t pm_port;
+static vb_pm_sm_t pm_sm;
+static uint32_t g_pm_sleeps;
+static uint32_t g_pm_locks;    /* lock bits currently held through vb_pm_sm */
+#define VOICE_PM_SLEEPS g_pm_sleeps
+#else
+#define VOICE_PM_SLEEPS 0u
+static void voice_pm_set_lock(uint32_t bit, int hold) { (void)bit; (void)hold; }
+static void voice_pm_sync_locks(void) { }
+static void voice_pm_idle_sleep(void) { }
+#endif
+
+/* Sleep-lock bits (vb_pm_sm lock_mask meaning is caller-defined). They are
+ * held while the voice app captures, uploads/has a cloud request in flight,
+ * brings up the network or runs an OTA flow; the idle sleep below then sees
+ * VB_ERR_BUSY from vb_pm_sm instead of sleeping under an active operation. */
+#define VB_VOICE_PM_LOCK_CAPTURE (1u << 0)
+#define VB_VOICE_PM_LOCK_UPLOAD  (1u << 1)
+#define VB_VOICE_PM_LOCK_NET     (1u << 2)
+#define VB_VOICE_PM_LOCK_OTA     (1u << 3)
 
 static uint32_t app_millis(void *ctx)
 {
@@ -65,6 +95,77 @@ static int cloud_busy_cb(void *ctx)
 {
     return vb_xr872_cloud_busy(ctx);
 }
+
+#ifdef VB_VOICE_PM_APP
+static void voice_pm_event(void *ctx, vb_event_t ev, const void *data)
+{
+    (void)ctx;
+    if (ev == VB_EVENT_PM_WAKE && data != NULL) {
+        uint32_t wake = *(const uint32_t *)data;
+
+        printf("[voice] wake=0x%x\n", (unsigned)wake);
+        fflush(stdout);
+    }
+}
+
+/* Set or clear one sleep-lock bit through the PM state machine. */
+static void voice_pm_set_lock(uint32_t bit, int hold)
+{
+    if (pm_sm.ops == NULL || bit == 0u) return;
+    if (hold) {
+        if ((g_pm_locks & bit) == 0u) {
+            if (vb_pm_sm_lock(&pm_sm, bit) == VB_OK) g_pm_locks |= bit;
+        }
+    } else if ((g_pm_locks & bit) != 0u) {
+        if (vb_pm_sm_unlock(&pm_sm, bit) == VB_OK) g_pm_locks &= ~bit;
+    }
+}
+
+/* Derive the capture/upload sleep locks from the voice app state at every
+ * owner-loop iteration: capturing and submitting keep CAPTURE; an upload in
+ * flight (including a canceled slot being torn down) keeps UPLOAD. Once the
+ * app is READY with no cloud slot busy, both are released so the idle sleep
+ * can proceed. */
+static void voice_pm_sync_locks(void)
+{
+    vb_voice_app_state_t st = vb_voice_app_state(&app);
+    int capture = (st == VB_VOICE_APP_CAPTURING || st == VB_VOICE_APP_SUBMITTING);
+    int upload = (st == VB_VOICE_APP_UPLOADING) || cloud_busy_cb(&cloud) != 0;
+
+    voice_pm_set_lock(VB_VOICE_PM_LOCK_CAPTURE, capture);
+    voice_pm_set_lock(VB_VOICE_PM_LOCK_UPLOAD, upload);
+}
+
+/* Idle sleep (owner task, after poll returned READY): LIGHT_SLEEP with the
+ * wakeup timer and the TALK wake GPIO. Sleep is only attempted when no lock
+ * is held (vb_pm_sm refuses with VB_ERR_BUSY otherwise) and the app is not
+ * finished. QEMU simulates the enter; hardware runs the SDK suspend path. */
+static void voice_pm_idle_sleep(void)
+{
+    uint32_t wake = 0u;
+    int rc;
+
+    if (pm_sm.ops == NULL || VB_VOICE_IDLE_SLEEP_MS == 0u) return;
+    if (vb_voice_app_state(&app) != VB_VOICE_APP_READY) return;
+    if (cloud_busy_cb(&cloud) != 0 || g_pm_locks != 0u) return;
+    if (vb_voice_app_finished(&app)) return;
+    if (VB_VOICE_TARGET_ANSWERS != 0u) {
+        const vb_voice_app_stats_t *st = vb_voice_app_stats(&app);
+
+        if (st != NULL && st->answers >= VB_VOICE_TARGET_ANSWERS) return;
+    }
+    rc = vb_pm_sm_sleep(&pm_sm, VB_PM_LIGHT_SLEEP,
+                        VB_PM_WAKE_RTC | VB_PM_WAKE_GPIO,
+                        VB_VOICE_IDLE_SLEEP_MS, &wake);
+    if (rc == VB_OK) {
+        g_pm_sleeps++;
+    } else if (rc != VB_ERR_BUSY) {
+        printf("[voice] idle sleep rc=%d\n", rc);
+        fflush(stdout);
+    }
+}
+
+#endif
 
 static void voice_on_capture(void *ctx, uint32_t round, uint32_t samples, uint32_t bytes)
 {
@@ -201,8 +302,11 @@ int main(void)
     }
     network.wifi_sm.on_event = voice_wifi_event;
 
+    /* network bring-up and session connect hold the NET sleep lock */
+    voice_pm_set_lock(VB_VOICE_PM_LOCK_NET, 1);
     rc = wifi_bring_up(20000);
     if (rc != VB_OK) {
+        voice_pm_set_lock(VB_VOICE_PM_LOCK_NET, 0);
         printf("[voice] wifi connect failed rc=%d\n", rc);
         goto out;
     }
@@ -222,6 +326,34 @@ int main(void)
     }
 
     p = vb_platform_ops();
+
+#ifdef VB_VOICE_PM_APP
+    /* PM state machine: capabilities + boot wake from the platform PM port. */
+    vb_xr872_pm_init(&pm_port);
+    {
+        vb_pm_sm_cfg_t pcfg;
+
+        memset(&pcfg, 0, sizeof(pcfg));
+        pcfg.ops = vb_xr872_pm_ops();
+        pcfg.ops_ctx = &pm_port;
+        pcfg.on_event = voice_pm_event;
+        rc = vb_pm_sm_init(&pm_sm, &pcfg);
+        if (rc != VB_OK) {
+            printf("[voice] pm init failed rc=%d\n", rc);
+            fflush(stdout);
+        } else {
+            vb_pm_info_t pinfo;
+
+            memset(&pinfo, 0, sizeof(pinfo));
+            (void)vb_xr872_pm_ops()->get_info(&pm_port, &pinfo);
+            printf("[voice] pm mode_caps=0x%x light=0x%x standby=0x%x boot=0x%x\n",
+                   (unsigned)pinfo.mode_caps, (unsigned)pinfo.wake_caps[VB_PM_LIGHT_SLEEP],
+                   (unsigned)pinfo.wake_caps[VB_PM_STANDBY], (unsigned)pinfo.boot_wake);
+            fflush(stdout);
+        }
+    }
+#endif
+
     memset(&cfg, 0, sizeof(cfg));
     cfg.audio = p->audio;
     cfg.audio_ctx = vb_platform_ctx();
@@ -254,10 +386,12 @@ int main(void)
     cfg.on_error = voice_on_error;
     rc = vb_voice_app_init(&app, &cfg);
     if (rc != VB_OK) {
+        voice_pm_set_lock(VB_VOICE_PM_LOCK_NET, 0);
         printf("[voice] app init failed rc=%d\n", rc);
         goto out;
     }
     rc = vb_voice_app_start(&app);
+    voice_pm_set_lock(VB_VOICE_PM_LOCK_NET, 0);
     if (rc != VB_OK) {
         printf("[voice] app start failed rc=%d\n", rc);
         goto out;
@@ -271,7 +405,9 @@ int main(void)
             printf("[voice] poll failed rc=%d\n", rc);
             break;
         }
+        voice_pm_sync_locks();
         if (vb_voice_app_finished(&app)) break;
+        voice_pm_idle_sleep();
         if (VB_VOICE_MAX_RUN_MS != 0u && app_millis(NULL) - start > VB_VOICE_MAX_RUN_MS) {
             printf("[voice] run timeout after %u ms\n", (unsigned)VB_VOICE_MAX_RUN_MS);
             rc = VB_ERR_TIMEOUT;
@@ -283,12 +419,13 @@ int main(void)
         const vb_voice_app_stats_t *st = vb_voice_app_stats(&app);
         printf("[voice] summary answers=%u errors=%u canceled=%u captured=%u "
                "frames_in=%u frames_dropped=%u pipe_failures=%u bytes=%u "
-               "last_seq=%u last_samples=%u last_bytes=%u\n",
+               "last_seq=%u last_samples=%u last_bytes=%u pm_sleeps=%u\n",
                (unsigned)st->answers, (unsigned)st->errors, (unsigned)st->canceled,
                (unsigned)st->captures, (unsigned)st->frames_in,
                (unsigned)st->frames_dropped, (unsigned)st->pipe_failures,
                (unsigned)st->bytes_uploaded, (unsigned)st->last_seq,
-               (unsigned)st->last_samples, (unsigned)st->last_bytes);
+               (unsigned)st->last_samples, (unsigned)st->last_bytes,
+               (unsigned)VOICE_PM_SLEEPS);
         printf("[voice] cloud uploads=%u ok=%u http=%u fail=%u canceled=%u retries=%u\n",
                (unsigned)cloud.client.stats.uploads, (unsigned)cloud.client.stats.completed_ok,
                (unsigned)cloud.client.stats.completed_http,
@@ -299,6 +436,10 @@ int main(void)
     }
 out:
     vb_voice_app_stop(&app);
+    voice_pm_set_lock(VB_VOICE_PM_LOCK_CAPTURE, 0);
+    voice_pm_set_lock(VB_VOICE_PM_LOCK_UPLOAD, 0);
+    voice_pm_set_lock(VB_VOICE_PM_LOCK_NET, 0);
+    voice_pm_set_lock(VB_VOICE_PM_LOCK_OTA, 0);
     printf("[voice] result=%d\n", rc);
     fflush(stdout);
     vb_xr872_network_finish(rc);

@@ -10,7 +10,28 @@
 # directly, so there is no flash XIP window for it (and no XIP image bias).
 export __CONFIG_XIP := n
 
+# OTA: mkimage -O writes the OTA geometry (priv[0] flash/size, priv[1] OTA
+# address) into the boot section header. Without it image_init()/ota_init()
+# see ota_addr == IMAGE_INVALID_ADDR and the port refuses begin().
+export __CONFIG_OTA := y
+
+# PM tickless-idle gate (product builds only): the FreeRTOS tickless-idle
+# hook (libfreertos.a port.c) is weak; the port defines a strong
+# vPortSuppressTicksAndSleep() gate in xr872_pm.c so idle never enters WFI
+# behind vb_pm_sm's back. That needs the SDK FreeRTOS sources built into
+# libfreertos.a instead of the ROM symbol table (rom_symbol.ld omits the
+# FreeRTOS block when __CONFIG_ROM_FREERTOS is not y; project.mk then links
+# -lfreertos). Hardware builds set VB_BOARD_DEFINE (board profile); their
+# isolated SDK libraries must be built with __CONFIG_ROM_FREERTOS=n
+# (see firmware/BOARD_BRINGUP.md and docs/xr872-rtos-hal-porting-validation.md).
+# QEMU builds keep the ROM FreeRTOS: they do not run real suspend and their
+# 456 KiB SRAM budget has no room for the ~18 KiB of kernel code.
+ifneq ($(VB_BOARD_DEFINE),)
+export __CONFIG_ROM_FREERTOS := n
+endif
+
 ifeq ($(NETWORK_ONLY),y)
+
 # Current newlib already declares the GCC 32-bit types consistently. The old
 # SDK override redefines compiler builtins and conflicts with modern sys/types.
 export __CONFIG_LIBC_REDEFINE_GCC_INT32_TYPE := n
