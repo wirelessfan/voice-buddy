@@ -131,6 +131,11 @@ typedef struct vb_voice_app_cfg {
     void (*on_play_flush)(void *ctx, uint16_t turn_id);
     void (*on_ws_error)(void *ctx, uint16_t turn_id, const char *error, const char *detail);
     void (*on_mode_changed)(void *ctx, uint8_t mode);
+    void (*on_mail_sent)(void *ctx, uint16_t turn_id, const char *msg_id,
+                         const char *target, int pushed);
+    void (*on_mail_notify)(void *ctx, uint32_t unread_count, const char *msg_id,
+                           const char *sender, const char *transcript);
+    void (*on_mail_empty)(void *ctx, uint16_t turn_id);
 #endif
 } vb_voice_app_cfg_t;
 

@@ -125,6 +125,14 @@ typedef struct obs {
     int tts_end_count;
     int aborted_count;
     uint16_t aborted_turn;
+    int mail_sent_count;
+    int mail_sent_pushed;
+    char mail_sent_id[64];
+    char mail_sent_target[32];
+    int mail_notify_count;
+    uint32_t mail_unread;
+    char mail_sender[32];
+    int mail_empty_count;
 } obs_t;
 
 static void on_flush(void *ctx, uint16_t t)
@@ -180,6 +188,34 @@ static void on_aborted(void *ctx, uint16_t t)
     o->aborted_turn = t;
 }
 
+static void on_mail_sent(void *ctx, uint16_t t, const char *msg_id,
+                         const char *target, int pushed)
+{
+    obs_t *o = (obs_t *)ctx;
+    (void)t;
+    o->mail_sent_count++;
+    o->mail_sent_pushed = pushed;
+    snprintf(o->mail_sent_id, sizeof(o->mail_sent_id), "%s", msg_id);
+    snprintf(o->mail_sent_target, sizeof(o->mail_sent_target), "%s", target);
+}
+
+static void on_mail_notify(void *ctx, uint32_t unread_count, const char *msg_id,
+                           const char *sender, const char *transcript)
+{
+    obs_t *o = (obs_t *)ctx;
+    (void)msg_id; (void)transcript;
+    o->mail_notify_count++;
+    o->mail_unread = unread_count;
+    snprintf(o->mail_sender, sizeof(o->mail_sender), "%s", sender);
+}
+
+static void on_mail_empty(void *ctx, uint16_t t)
+{
+    obs_t *o = (obs_t *)ctx;
+    (void)t;
+    o->mail_empty_count++;
+}
+
 int main(void)
 {
     static const vb_http_transport_t tr = {
@@ -190,7 +226,7 @@ int main(void)
     obs_t obs;
     vb_cloud_ws_callbacks_t cb = {
         on_flush, on_asr, on_llm, on_tts_start, on_tts_chunk, on_tts_end,
-        on_aborted, NULL
+        on_aborted, NULL, on_mail_sent, on_mail_notify, on_mail_empty
     };
     uint16_t turn1 = 0u, turn2 = 0u;
     uint8_t adpcm[160];
@@ -258,9 +294,37 @@ int main(void)
     CHECK(vb_cloud_ws_start_turn(&client, &turn2) == VB_OK);
     CHECK(turn2 == 3u && client.state == VB_CLOUD_WS_UPLINK);
 
+    /* 4. Kids voice mail: channel="mail" + mail_sent + mail_notify + mail_play/mail_empty */
+    CHECK(vb_cloud_ws_start_mail_turn(&client, "mom", &turn2) == VB_OK);
+    CHECK(turn2 == 4u && client.state == VB_CLOUD_WS_UPLINK);
+    CHECK(vb_cloud_ws_send_audio_chunk(&client, adpcm, sizeof(adpcm),
+                                       VB_WS_AUDIO_FLAG_FIRST | VB_WS_AUDIO_FLAG_LAST) == VB_OK);
+    CHECK(vb_cloud_ws_end_turn(&client, 320u, 20u) == VB_OK);
+    CHECK(client.state == VB_CLOUD_WS_WAIT_REPLY);
+    fake_push_server_text(&net,
+                          "{\"type\":\"mail_sent\",\"turn_id\":4,\"msg_id\":\"m_1\","
+                          "\"target\":\"mom\",\"pushed\":true}");
+    fake_push_server_text(&net,
+                          "{\"type\":\"mail_notify\",\"unread_count\":2,\"msg_id\":\"m_2\","
+                          "\"sender\":\"Mom\",\"transcript\":\"Good night\"}");
+    CHECK(vb_cloud_ws_poll(&client, 100u) == VB_OK);
+    CHECK(client.state == VB_CLOUD_WS_IDLE);
+    CHECK(obs.mail_sent_count == 1 && obs.mail_sent_pushed == 1);
+    CHECK(strcmp(obs.mail_sent_id, "m_1") == 0);
+    CHECK(strcmp(obs.mail_sent_target, "mom") == 0);
+    CHECK(obs.mail_notify_count == 1 && obs.mail_unread == 2u);
+    CHECK(strcmp(obs.mail_sender, "Mom") == 0);
+
+    CHECK(vb_cloud_ws_play_mail(&client, &turn2) == VB_OK);
+    CHECK(turn2 == 5u && client.state == VB_CLOUD_WS_WAIT_REPLY);
+    fake_push_server_text(&net, "{\"type\":\"mail_empty\",\"turn_id\":5}");
+    CHECK(vb_cloud_ws_poll(&client, 100u) == VB_OK);
+    CHECK(client.state == VB_CLOUD_WS_IDLE);
+    CHECK(obs.mail_empty_count == 1);
+
     vb_cloud_ws_close(&client);
     CHECK(net.closed == 1 && client.state == VB_CLOUD_WS_DISCONNECTED);
 
-    printf("PASS: vb_cloud_ws (cmd switch, handshake, chunk upload, TTS, L1+L2 barge-in fencing)\n");
+    printf("PASS: vb_cloud_ws (cmd switch, handshake, chunk upload, TTS, L1+L2 barge-in fencing, mail)\n");
     return 0;
 }

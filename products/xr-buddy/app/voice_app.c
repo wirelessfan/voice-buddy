@@ -249,6 +249,42 @@ static void ws_on_turn_aborted(void *ctx, uint16_t turn_id)
         a->cfg.on_turn_aborted(a->cfg.cb_ctx, turn_id);
 }
 
+static void ws_on_mail_sent(void *ctx, uint16_t turn_id, const char *msg_id,
+                            const char *target, int pushed)
+{
+    vb_voice_app_t *a = ctx;
+
+    if (turn_id == a->ws_turn_id) {
+        a->ws_turn_active = 0u;
+        if (a->state == VB_VOICE_APP_UPLOADING)
+            a->state = VB_VOICE_APP_READY;
+    }
+    if (a->cfg.on_mail_sent != NULL)
+        a->cfg.on_mail_sent(a->cfg.cb_ctx, turn_id, msg_id, target, pushed);
+}
+
+static void ws_on_mail_notify(void *ctx, uint32_t unread_count, const char *msg_id,
+                              const char *sender, const char *transcript)
+{
+    vb_voice_app_t *a = ctx;
+
+    if (a->cfg.on_mail_notify != NULL)
+        a->cfg.on_mail_notify(a->cfg.cb_ctx, unread_count, msg_id, sender, transcript);
+}
+
+static void ws_on_mail_empty(void *ctx, uint16_t turn_id)
+{
+    vb_voice_app_t *a = ctx;
+
+    if (turn_id == a->ws_turn_id) {
+        a->ws_turn_active = 0u;
+        if (a->state == VB_VOICE_APP_UPLOADING)
+            a->state = VB_VOICE_APP_READY;
+    }
+    if (a->cfg.on_mail_empty != NULL)
+        a->cfg.on_mail_empty(a->cfg.cb_ctx, turn_id);
+}
+
 static void ws_on_error(void *ctx, uint16_t turn_id, const char *error,
                         const char *detail)
 {
@@ -707,6 +743,9 @@ int vb_voice_app_init(vb_voice_app_t *app, const vb_voice_app_cfg_t *cfg)
     wcb.on_tts_end = ws_on_tts_end;
     wcb.on_turn_aborted = ws_on_turn_aborted;
     wcb.on_error = ws_on_error;
+    wcb.on_mail_sent = ws_on_mail_sent;
+    wcb.on_mail_notify = ws_on_mail_notify;
+    wcb.on_mail_empty = ws_on_mail_empty;
     rc = vb_cloud_ws_init(&app->ws, cfg->ws_transport, cfg->ws_transport_ctx,
                           cfg->gateway_url, cfg->device_id, cfg->session_id,
                           cfg->token, cfg->audio_cfg.sample_rate,

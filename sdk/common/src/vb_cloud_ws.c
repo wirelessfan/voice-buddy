@@ -242,6 +242,41 @@ static int json_get_uint32(const char *json, uint32_t len, const char *key,
     return 0;
 }
 
+static int json_get_bool(const char *json, uint32_t len, const char *key, int *out)
+{
+    char pat[40];
+    size_t pat_len;
+    uint32_t i;
+
+    if (out == NULL) return 0;
+    *out = 0;
+    {
+        int n = snprintf(pat, sizeof(pat), "\"%s\"", key);
+        if (n <= 0 || (size_t)n >= sizeof(pat)) return 0;
+        pat_len = (size_t)n;
+    }
+
+    for (i = 0u; i + pat_len < len; i++) {
+        uint32_t p;
+        if (memcmp(json + i, pat, pat_len) != 0) continue;
+        p = i + (uint32_t)pat_len;
+        while (p < len && (json[p] == ' ' || json[p] == '\t')) p++;
+        if (p >= len || json[p] != ':') continue;
+        p++;
+        while (p < len && (json[p] == ' ' || json[p] == '\t')) p++;
+        if (p + 4u <= len && memcmp(json + p, "true", 4u) == 0) {
+            *out = 1;
+            return 1;
+        }
+        if (p + 5u <= len && memcmp(json + p, "false", 5u) == 0) {
+            *out = 0;
+            return 1;
+        }
+        return 0;
+    }
+    return 0;
+}
+
 /* ---- Transport helpers ---- */
 
 static int ws_write_all(vb_cloud_ws_t *client, const uint8_t *data, uint32_t len)
@@ -295,6 +330,22 @@ static int dispatch_text_frame(vb_cloud_ws_t *client, const char *json,
         return VB_OK;
     }
 
+    if (strcmp(type, "mail_notify") == 0) {
+        uint32_t unread_count = 0u;
+        char msg_id[64];
+        char sender[64];
+        char transcript[VB_CLOUD_WS_TEXT_MAX];
+        json_get_uint32(json, len, "unread_count", &unread_count);
+        json_get_string(json, len, "msg_id", msg_id, sizeof(msg_id));
+        json_get_string(json, len, "sender", sender, sizeof(sender));
+        json_get_string(json, len, "transcript", transcript, sizeof(transcript));
+        if (client->cb.on_mail_notify != NULL) {
+            client->cb.on_mail_notify(client->cb_ctx, unread_count, msg_id,
+                                      sender, transcript);
+        }
+        return VB_OK;
+    }
+
     has_turn = json_get_uint32(json, len, "turn_id", &turn_u32);
     if (strcmp(type, "turn_aborted") == 0) {
         if (client->cb.on_turn_aborted != NULL) {
@@ -337,6 +388,28 @@ static int dispatch_text_frame(vb_cloud_ws_t *client, const char *json,
         }
         if (client->cb.on_tts_end != NULL) {
             client->cb.on_tts_end(client->cb_ctx, (uint16_t)turn_u32);
+        }
+    } else if (strcmp(type, "mail_sent") == 0) {
+        char msg_id[64];
+        char target[64];
+        int pushed = 0;
+        if (client->state == VB_CLOUD_WS_WAIT_REPLY ||
+            client->state == VB_CLOUD_WS_UPLINK) {
+            client->state = VB_CLOUD_WS_IDLE;
+        }
+        json_get_string(json, len, "msg_id", msg_id, sizeof(msg_id));
+        json_get_string(json, len, "target", target, sizeof(target));
+        json_get_bool(json, len, "pushed", &pushed);
+        if (client->cb.on_mail_sent != NULL) {
+            client->cb.on_mail_sent(client->cb_ctx, (uint16_t)turn_u32,
+                                    msg_id, target, pushed);
+        }
+    } else if (strcmp(type, "mail_empty") == 0) {
+        if (client->state == VB_CLOUD_WS_WAIT_REPLY) {
+            client->state = VB_CLOUD_WS_IDLE;
+        }
+        if (client->cb.on_mail_empty != NULL) {
+            client->cb.on_mail_empty(client->cb_ctx, (uint16_t)turn_u32);
         }
     } else if (strcmp(type, "error") == 0) {
         char err[64];
@@ -600,6 +673,54 @@ int vb_cloud_ws_start_turn(vb_cloud_ws_t *client, uint16_t *out_turn_id)
     if (rc != VB_OK) return rc;
 
     client->state = VB_CLOUD_WS_UPLINK;
+    if (out_turn_id != NULL) *out_turn_id = client->active_turn_id;
+    return VB_OK;
+}
+
+int vb_cloud_ws_start_mail_turn(vb_cloud_ws_t *client, const char *target,
+                                uint16_t *out_turn_id)
+{
+    char msg[224];
+    const char *tgt = (target != NULL && target[0] != '\0') ? target : "family";
+    int rc;
+
+    if (client == NULL) return VB_ERR_INVALID_ARG;
+    if (client->conn == NULL || client->state == VB_CLOUD_WS_DISCONNECTED)
+        return VB_ERR_STATE;
+
+    client->active_turn_id = bump_turn_id(client->active_turn_id);
+    client->tx_seq = 0u;
+    snprintf(msg, sizeof(msg),
+             "{\"type\":\"utterance_start\",\"turn_id\":%u,"
+             "\"codec\":\"ima_adpcm\",\"sample_rate\":%u,"
+             "\"channel\":\"mail\",\"target\":\"%s\"}",
+             (unsigned)client->active_turn_id, (unsigned)client->sample_rate, tgt);
+    rc = ws_send_text(client, msg);
+    if (rc != VB_OK) return rc;
+
+    client->state = VB_CLOUD_WS_UPLINK;
+    if (out_turn_id != NULL) *out_turn_id = client->active_turn_id;
+    return VB_OK;
+}
+
+int vb_cloud_ws_play_mail(vb_cloud_ws_t *client, uint16_t *out_turn_id)
+{
+    char msg[96];
+    int rc;
+
+    if (client == NULL) return VB_ERR_INVALID_ARG;
+    if (client->conn == NULL || client->state == VB_CLOUD_WS_DISCONNECTED)
+        return VB_ERR_STATE;
+
+    client->active_turn_id = bump_turn_id(client->active_turn_id);
+    client->tx_seq = 0u;
+    snprintf(msg, sizeof(msg),
+             "{\"type\":\"mail_play\",\"turn_id\":%u}",
+             (unsigned)client->active_turn_id);
+    rc = ws_send_text(client, msg);
+    if (rc != VB_OK) return rc;
+
+    client->state = VB_CLOUD_WS_WAIT_REPLY;
     if (out_turn_id != NULL) *out_turn_id = client->active_turn_id;
     return VB_OK;
 }

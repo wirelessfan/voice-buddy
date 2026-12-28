@@ -55,6 +55,11 @@ typedef struct vb_cloud_ws_callbacks {
     void (*on_tts_end)(void *ctx, uint16_t turn_id);
     void (*on_turn_aborted)(void *ctx, uint16_t turn_id);
     void (*on_error)(void *ctx, uint16_t turn_id, const char *error, const char *detail);
+    void (*on_mail_sent)(void *ctx, uint16_t turn_id, const char *msg_id,
+                         const char *target, int pushed);
+    void (*on_mail_notify)(void *ctx, uint32_t unread_count, const char *msg_id,
+                           const char *sender, const char *transcript);
+    void (*on_mail_empty)(void *ctx, uint16_t turn_id);
 } vb_cloud_ws_callbacks_t;
 
 typedef struct vb_cloud_ws {
@@ -111,6 +116,13 @@ int vb_cloud_ws_connect(vb_cloud_ws_t *client);
 
 /* Begin a new utterance turn (bumps active_turn_id and sends utterance_start). */
 int vb_cloud_ws_start_turn(vb_cloud_ws_t *client, uint16_t *out_turn_id);
+
+/* Begin a kids voice-mail upload turn (channel="mail", optional target). */
+int vb_cloud_ws_start_mail_turn(vb_cloud_ws_t *client, const char *target,
+                                uint16_t *out_turn_id);
+
+/* Request playback of the next unread incoming voice mail (sends mail_play). */
+int vb_cloud_ws_play_mail(vb_cloud_ws_t *client, uint16_t *out_turn_id);
 
 /* Send one uplink ADPCM audio chunk with 8-byte LE binary header. */
 int vb_cloud_ws_send_audio_chunk(vb_cloud_ws_t *client, const uint8_t *data,
