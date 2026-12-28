@@ -29,6 +29,7 @@ import re
 import socket
 import ssl
 import struct
+import sys
 import threading
 import time
 import urllib.error
@@ -37,8 +38,25 @@ import urllib.request
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+_THIS_DIR = os.path.dirname(os.path.abspath(__file__))
+if _THIS_DIR not in sys.path:
+    sys.path.insert(0, _THIS_DIR)
+
+from ai_adapter import (
+    DEFAULT_SYSTEM_PROMPT,
+    TtsError,
+    TurnCanceled,
+    build_ai_adapter,
+    build_tts_adapter,
+    ima_adpcm_encode,
+    pcm16_to_adpcm_chunks,
+)
+from mailbox import MailboxError, MailboxStore
+from memory_store import MemoryStore
+from wechat_wecom_adapter import WeComAdapter, WeComError, verify_wecom_signature
+
 LOG = logging.getLogger("voice-buddy-gateway")
-SERVER_VERSION = "voice-buddy-gateway/0.2"
+SERVER_VERSION = "voice-buddy-gateway/0.3"
 PROTO_VERSION = 1
 MAX_BODY = 4096   # /v1/chat JSON envelope
 MAX_TEXT = 192    # bytes of user text accepted by /v1/chat
@@ -49,6 +67,7 @@ MAX_DRAIN = 1024 * 1024   # largest unrejected body we read-and-drop before answ
 AUDIO_PROFILES = {"low_cost": (8000, 49152), "standard": (16000, 81920)}
 AUDIO_MAX_DURATION_MS = 8000
 AUDIO_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
+WECOM_USERID_RE = re.compile(r"^[A-Za-z0-9._@:-]{1,64}$")
 WS_URL_DEFAULT = "wss://dashscope.aliyuncs.com/api-ws/v1/inference"
 
 
@@ -515,6 +534,87 @@ def _event_error(event):
     return "%s: %s" % (header.get("error_code", "task_not_started"), header.get("error_message", ""))[:200]
 
 
+# --------------------------------------------------------------------------- stores (memory & mailbox)
+_STORE_LOCK = threading.Lock()
+_MEMORY_CACHE = (None, None)   # (db_path, MemoryStore)
+_MAILBOX_CACHE = (None, None)  # (cache_key, MailboxStore)
+_WECOM_ADAPTER_OVERRIDE = None
+
+
+def get_memory_store():
+    """Return SQLite MemoryStore when VB_MEMORY_DB_PATH is set, else None."""
+    global _MEMORY_CACHE
+    path = os.environ.get("VB_MEMORY_DB_PATH", "").strip()
+    if not path:
+        return None
+    with _STORE_LOCK:
+        cached_path, store = _MEMORY_CACHE
+        if store is not None and cached_path == path:
+            return store
+        if store is not None:
+            try:
+                store.close()
+            except Exception:
+                pass
+        store = MemoryStore(path)
+        _MEMORY_CACHE = (path, store)
+        return store
+
+
+def get_mailbox_store():
+    """Return SQLite MailboxStore when VB_MAILBOX_DB_PATH is set, else None."""
+    global _MAILBOX_CACHE
+    path = os.environ.get("VB_MAILBOX_DB_PATH", "").strip()
+    if not path:
+        return None
+    audio_dir = os.environ.get("VB_MAILBOX_AUDIO_DIR", "").strip() or None
+    min_ms = int(env_float("VB_MAIL_MIN_DURATION_MS", 800))
+    max_ms = int(env_float("VB_MAIL_MAX_DURATION_MS", 60000))
+    rate_pm = int(env_float("VB_MAIL_RATE_LIMIT_PER_MIN", 12))
+    cache_key = (path, audio_dir, min_ms, max_ms, rate_pm)
+    with _STORE_LOCK:
+        cached_key, store = _MAILBOX_CACHE
+        if store is not None and cached_key == cache_key:
+            return store
+        if store is not None:
+            try:
+                store.close()
+            except Exception:
+                pass
+        store = MailboxStore(
+            path, audio_dir=audio_dir,
+            min_duration_ms=min_ms, max_duration_ms=max_ms,
+            rate_limit_per_min=rate_pm,
+        )
+        _MAILBOX_CACHE = (cache_key, store)
+        return store
+
+
+def get_wecom_adapter():
+    if _WECOM_ADAPTER_OVERRIDE is not None:
+        return _WECOM_ADAPTER_OVERRIDE
+    return WeComAdapter.from_env()
+
+
+def reset_runtime_stores():
+    """Close cached SQLite stores (used by unit tests between cases)."""
+    global _MEMORY_CACHE, _MAILBOX_CACHE, _WECOM_ADAPTER_OVERRIDE
+    with _STORE_LOCK:
+        if _MEMORY_CACHE[1] is not None:
+            try:
+                _MEMORY_CACHE[1].close()
+            except Exception:
+                pass
+        if _MAILBOX_CACHE[1] is not None:
+            try:
+                _MAILBOX_CACHE[1].close()
+            except Exception:
+                pass
+        _MEMORY_CACHE = (None, None)
+        _MAILBOX_CACHE = (None, None)
+        _WECOM_ADAPTER_OVERRIDE = None
+
+
 # --------------------------------------------------------------------------- model adapter
 def short_text(text):
     text = " ".join(str(text).split())
@@ -523,41 +623,35 @@ def short_text(text):
     return text.encode("utf-8")[:384].decode("utf-8", errors="ignore")
 
 
-def model_answer(question):
+def _build_messages(question, device_id=None):
+    base_prompt = os.environ.get("VB_SYSTEM_PROMPT", DEFAULT_SYSTEM_PROMPT)
+    try:
+        mem = get_memory_store() if device_id else None
+        if mem is not None:
+            history_limit = int(env_float("VB_MEMORY_HISTORY_TURNS", 6))
+            return mem.build_context_messages(device_id, question, base_prompt, history_limit=history_limit)
+    except Exception as exc:
+        LOG.warning("memory read failed, falling back to stateless: %s", exc)
+    return [
+        {"role": "system", "content": base_prompt},
+        {"role": "user", "content": question},
+    ]
+
+
+def model_answer(question, device_id=None, session_id=None, cancel_event=None):
     """Short answer from the configured model adapter; raises on any failure."""
-    mode = os.environ.get("VB_MODEL_MODE", "echo").lower()
-    if mode == "echo":
-        return "我收到啦。"
-    if mode != "openai_compatible":
-        raise RuntimeError("VB_MODEL_MODE %r is not supported" % mode)
-    url = os.environ.get("VB_MODEL_URL", "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions")
-    key = os.environ.get("VB_MODEL_API_KEY", "")
-    # qwen-turbo was retired (404 model_not_found on 2026-12-27); qwen3.8-flash carries the free quota.
-    model = os.environ.get("VB_MODEL_NAME", "qwen3.8-flash")
-    if not key:
-        raise RuntimeError("VB_MODEL_API_KEY is not configured")
-    body = json.dumps({
-        "model": model,
-        "messages": [
-            {"role": "system", "content": "你是 voice-buddy。请用中文简短回答，最多两句话。"},
-            {"role": "user", "content": question},
-        ],
-        "temperature": 0.3,
-        "max_tokens": 96,
-        # Thinking mode adds seconds before the first token; a voice turn must not wait for it.
-        "enable_thinking": False,
-    }, ensure_ascii=False).encode("utf-8")
-    request = urllib.request.Request(
-        url, data=body, method="POST",
-        headers={"Content-Type": "application/json", "Authorization": "Bearer " + key},
-    )
-    timeout = float(os.environ.get("VB_MODEL_TIMEOUT", "12"))
-    with urllib.request.urlopen(request, timeout=timeout) as response:
-        result = json.loads(response.read(MAX_BODY).decode("utf-8"))
-    answer = result.get("choices", [{}])[0].get("message", {}).get("content")
-    if not isinstance(answer, str) or not answer.strip():
-        raise RuntimeError("model response has no choices[0].message.content")
-    return short_text(answer)
+    adapter = build_ai_adapter(stream=False)
+    messages = _build_messages(question, device_id=device_id)
+    answer = short_text(adapter.complete(messages, cancel_event=cancel_event))
+    if device_id and (cancel_event is None or not cancel_event.is_set()):
+        try:
+            mem = get_memory_store()
+            if mem is not None:
+                max_turns = int(env_float("VB_MEMORY_MAX_TURNS", 40))
+                mem.record_turn(device_id, session_id or "", question, answer, max_turns=max_turns)
+        except Exception as exc:
+            LOG.warning("memory write failed: %s", exc)
+    return answer
 
 
 # --------------------------------------------------------------------------- HTTP
@@ -706,7 +800,7 @@ def handle_audio(handler):
 
         mark = time.time()
         try:
-            answer = model_answer(transcript)
+            answer = model_answer(transcript, device_id=info["device_id"], session_id=info["session_id"])
         except (urllib.error.URLError, TimeoutError, socket.timeout, RuntimeError,
                 ValueError, KeyError, AttributeError, TypeError, IndexError) as exc:
             raise ApiError(502, "model_unavailable", "model request failed: %s" % type(exc).__name__)
@@ -755,7 +849,7 @@ def handle_chat(handler):
                  and bool(payload["text"].strip()) and len(payload["text"].encode("utf-8")) <= MAX_TEXT)
         if not valid:
             raise ApiError(400, "bad_request", "invalid chat envelope")
-        answer = model_answer(payload["text"])
+        answer = model_answer(payload["text"], device_id=payload["device_id"], session_id=payload["session_id"])
         METRICS.inc("vb_requests_total", path="/v1/chat", status="200")
         json_response(handler, 200, {
             "version": PROTO_VERSION, "type": "chat_result",
@@ -783,6 +877,9 @@ WS_AUDIO_TYPE_DOWNLINK = 0x02
 WS_AUDIO_FLAG_FIRST = 0x01
 WS_AUDIO_FLAG_LAST = 0x02
 
+_WS_REG_LOCK = threading.Lock()
+_WS_DEVICES = {}  # device_id -> (sock, send_lock)
+
 
 def ws_encode_server_frame(opcode, payload):
     """RFC 6455 server->client frame (unmasked)."""
@@ -797,17 +894,64 @@ def ws_encode_server_frame(opcode, payload):
     return header + payload
 
 
-def ws_send_json(sock, obj):
-    sock.sendall(ws_encode_server_frame(0x1, json.dumps(obj, ensure_ascii=False).encode("utf-8")))
+def ws_send_json(sock, obj, send_lock=None):
+    frame = ws_encode_server_frame(0x1, json.dumps(obj, ensure_ascii=False).encode("utf-8"))
+    if send_lock is not None:
+        with send_lock:
+            sock.sendall(frame)
+    else:
+        sock.sendall(frame)
 
 
-def ws_send_audio(sock, frame_type, flags, turn_id, seq, data):
+def ws_send_audio(sock, frame_type, flags, turn_id, seq, data, send_lock=None):
     hdr = struct.pack(WS_AUDIO_HDR_FMT, frame_type, flags, turn_id & 0xFFFF, seq & 0xFFFF, len(data))
-    sock.sendall(ws_encode_server_frame(0x2, hdr + data))
+    frame = ws_encode_server_frame(0x2, hdr + data)
+    if send_lock is not None:
+        with send_lock:
+            sock.sendall(frame)
+    else:
+        sock.sendall(frame)
+
+
+def notify_ws_device(device_id, payload):
+    """Push a JSON notification (e.g. mail_notify) to a connected WS device."""
+    with _WS_REG_LOCK:
+        entry = _WS_DEVICES.get(device_id)
+    if entry is None:
+        return False
+    sock, send_lock = entry
+    try:
+        ws_send_json(sock, payload, send_lock=send_lock)
+        return True
+    except OSError:
+        return False
+
+
+def _stream_adpcm_downlink(sock, send_lock, turn_id, adpcm_chunks, cancel_event):
+    """Send a sequence of ADPCM chunks as WS binary frames, honoring cancel_event."""
+    chunks = []
+    seq = 0
+    for chunk in adpcm_chunks:
+        if cancel_event.is_set():
+            raise TurnCanceled("downlink canceled")
+        if not chunk:
+            continue
+        chunks.append(chunk)
+        if len(chunks) == 2:
+            flags = WS_AUDIO_FLAG_FIRST if seq == 0 else 0
+            ws_send_audio(sock, WS_AUDIO_TYPE_DOWNLINK, flags, turn_id, seq, chunks.pop(0), send_lock=send_lock)
+            seq += 1
+    if cancel_event.is_set():
+        raise TurnCanceled("downlink canceled")
+    if chunks:
+        flags = (WS_AUDIO_FLAG_FIRST if seq == 0 else 0) | WS_AUDIO_FLAG_LAST
+        ws_send_audio(sock, WS_AUDIO_TYPE_DOWNLINK, flags, turn_id, seq, chunks[0], send_lock=send_lock)
+        seq += 1
+    return seq
 
 
 def handle_ws(handler):
-    """GET /v1/ws: RFC 6455 bidirectional streaming voice endpoint (coexists with /v1/audio)."""
+    """GET /v1/ws: RFC 6455 bidirectional streaming voice & mail endpoint."""
     problem = device_auth_problem(handler.headers)
     if problem:
         METRICS.inc("vb_requests_total", path="/v1/ws", status="401")
@@ -834,6 +978,7 @@ def handle_ws(handler):
     METRICS.inc("vb_requests_total", path="/v1/ws", status="101")
 
     sock.settimeout(env_float("VB_WS_IDLE_TIMEOUT", 30.0))
+    send_lock = threading.Lock()
 
     def read_exact(count):
         buf = b""
@@ -845,20 +990,222 @@ def handle_ws(handler):
         return buf
 
     session = {"device_id": "ws-device", "session_id": "ws-session", "sample_rate": 16000, "profile": "standard"}
+    registered_device = None
     active_turn = None
     aborted_turns = set()
+    running_lock = threading.Lock()
+    running_turn = {"turn_id": None, "cancel": None, "thread": None}
+
+    def cancel_running_turn(target_turn_id=None):
+        with running_lock:
+            rt_id = running_turn["turn_id"]
+            ev = running_turn["cancel"]
+            if ev is not None and (target_turn_id is None or rt_id == target_turn_id):
+                ev.set()
+
+    def run_voice_turn(turn_id, raw_adpcm, sample_count, channel, target, sess_snapshot, cancel_event):
+        try:
+            pcm16, _ = ima_adpcm_decode(raw_adpcm)
+            sr = sess_snapshot["sample_rate"]
+            if isinstance(sample_count, int) and 0 < sample_count * 2 <= len(pcm16):
+                pcm16 = pcm16[:sample_count * 2]
+            actual_samples = len(pcm16) // 2
+            duration_ms = sample_duration_ms(actual_samples, sr) if actual_samples > 0 else 0
+
+            if channel == "mail":
+                mbox = get_mailbox_store()
+                if mbox is None:
+                    ws_send_json(sock, {"type": "error", "turn_id": turn_id, "error": "mailbox_disabled",
+                                        "detail": "VB_MAILBOX_DB_PATH is not configured"}, send_lock=send_lock)
+                    return
+                transcript = ""
+                if env_flag("VB_MAIL_ASR_ENABLED") or asr_mode() == "bailian":
+                    try:
+                        t_text, _, _ = transcribe(pcm16, sr, 1, dict(sess_snapshot))
+                        transcript = clean_text(t_text, MAX_TRANSCRIPT)
+                    except Exception:
+                        transcript = ""
+                try:
+                    meta = mbox.save_outgoing_mail(
+                        device_id=sess_snapshot["device_id"],
+                        target=target,
+                        adpcm_bytes=raw_adpcm,
+                        sample_rate=sr,
+                        sample_count=actual_samples,
+                        duration_ms=duration_ms,
+                        transcript=transcript,
+                    )
+                except MailboxError as exc:
+                    ws_send_json(sock, {"type": "error", "turn_id": turn_id, "error": exc.code,
+                                        "detail": exc.detail}, send_lock=send_lock)
+                    return
+                pushed = False
+                wecom = get_wecom_adapter()
+                if wecom.configured:
+                    try:
+                        to_users = mbox.resolve_target_wecom_users(sess_snapshot["device_id"], target)
+                        mem = get_memory_store()
+                        kid_label = mem.get_profile(sess_snapshot["device_id"]).get("child_name", "") if mem else ""
+                        res = wecom.push_kid_mail_to_parent(
+                            to_users, kid_label or sess_snapshot["device_id"], pcm16,
+                            sample_rate=sr, transcript=transcript,
+                        )
+                        pushed = bool(res.get("pushed"))
+                    except Exception as exc:
+                        LOG.warning("wecom push failed: %s", exc)
+                ws_send_json(sock, {
+                    "type": "mail_sent",
+                    "turn_id": turn_id,
+                    "msg_id": meta["msg_id"],
+                    "target": target,
+                    "transcript": transcript,
+                    "pushed": pushed,
+                }, send_lock=send_lock)
+                return
+
+            if cancel_event.is_set():
+                raise TurnCanceled("canceled before asr")
+            try:
+                transcript, _, _ = transcribe(pcm16, sr, 1, dict(sess_snapshot))
+                transcript = clean_text(transcript, MAX_TRANSCRIPT)
+                transcript = transcript.encode("utf-8")[:384].decode("utf-8", errors="ignore")
+                if not transcript:
+                    raise AsrEmpty("empty transcript")
+            except (AsrError, AsrEmpty, AsrTimeout) as exc:
+                if not cancel_event.is_set():
+                    ws_send_json(sock, {"type": "error", "turn_id": turn_id, "error": "asr_unavailable",
+                                        "detail": str(exc)}, send_lock=send_lock)
+                return
+
+            if cancel_event.is_set():
+                raise TurnCanceled("canceled after asr")
+            ws_send_json(sock, {"type": "asr_final", "turn_id": turn_id, "text": transcript}, send_lock=send_lock)
+
+            try:
+                adapter = build_ai_adapter()
+                messages = _build_messages(transcript, device_id=sess_snapshot["device_id"])
+                emit_deltas = env_flag("VB_WS_EMIT_LLM_DELTA")
+                parts = []
+                for delta in adapter.stream_reply(messages, cancel_event=cancel_event):
+                    if cancel_event.is_set():
+                        raise TurnCanceled("canceled during llm")
+                    parts.append(delta)
+                    if emit_deltas:
+                        ws_send_json(sock, {"type": "llm_delta", "turn_id": turn_id, "text": delta},
+                                     send_lock=send_lock)
+                answer = short_text("".join(parts))
+                if not answer:
+                    raise RuntimeError("empty model answer")
+            except TurnCanceled:
+                raise
+            except Exception as exc:
+                if not cancel_event.is_set():
+                    ws_send_json(sock, {"type": "error", "turn_id": turn_id, "error": "model_unavailable",
+                                        "detail": type(exc).__name__}, send_lock=send_lock)
+                return
+
+            if cancel_event.is_set():
+                raise TurnCanceled("canceled after llm")
+            ws_send_json(sock, {"type": "llm_final", "turn_id": turn_id, "text": answer}, send_lock=send_lock)
+
+            try:
+                mem = get_memory_store()
+                if mem is not None:
+                    max_turns = int(env_float("VB_MEMORY_MAX_TURNS", 40))
+                    mem.record_turn(sess_snapshot["device_id"], sess_snapshot["session_id"],
+                                    transcript, answer, max_turns=max_turns)
+            except Exception as exc:
+                LOG.warning("memory write failed in ws turn: %s", exc)
+
+            if cancel_event.is_set():
+                raise TurnCanceled("canceled before tts")
+            ws_send_json(sock, {"type": "tts_start", "turn_id": turn_id, "codec": "ima_adpcm",
+                                "sample_rate": sr}, send_lock=send_lock)
+            try:
+                tts = build_tts_adapter(WsClient)
+                pcm_stream = tts.synthesize_pcm16_stream(answer, sr, cancel_event=cancel_event)
+                adpcm_chunks = pcm16_to_adpcm_chunks(pcm_stream, sr, chunk_ms=200, cancel_event=cancel_event)
+                _stream_adpcm_downlink(sock, send_lock, turn_id, adpcm_chunks, cancel_event)
+            except TurnCanceled:
+                raise
+            except (TtsError, WsError, OSError) as exc:
+                if not cancel_event.is_set():
+                    ws_send_json(sock, {"type": "error", "turn_id": turn_id, "error": "tts_unavailable",
+                                        "detail": str(exc)}, send_lock=send_lock)
+                return
+
+            if cancel_event.is_set():
+                raise TurnCanceled("canceled before tts_end")
+            ws_send_json(sock, {"type": "tts_end", "turn_id": turn_id}, send_lock=send_lock)
+        except (TurnCanceled, OSError):
+            pass
+        except Exception as exc:
+            LOG.exception("ws voice turn failed (turn_id=%s): %s", turn_id, exc)
+            if not cancel_event.is_set():
+                try:
+                    ws_send_json(sock, {"type": "error", "turn_id": turn_id, "error": "internal_error",
+                                        "detail": type(exc).__name__}, send_lock=send_lock)
+                except OSError:
+                    pass
+
+    def run_mail_play(turn_id, sess_snapshot, cancel_event):
+        try:
+            mbox = get_mailbox_store()
+            if mbox is None:
+                ws_send_json(sock, {"type": "error", "turn_id": turn_id, "error": "mailbox_disabled",
+                                    "detail": "VB_MAILBOX_DB_PATH is not configured"}, send_lock=send_lock)
+                return
+            msg_meta = mbox.get_next_unread(sess_snapshot["device_id"])
+            if msg_meta is None:
+                ws_send_json(sock, {"type": "mail_empty", "turn_id": turn_id}, send_lock=send_lock)
+                return
+            audio = mbox.read_audio(msg_meta["msg_id"])
+            if audio is None or not audio["adpcm"]:
+                mbox.mark_read(msg_meta["msg_id"])
+                ws_send_json(sock, {"type": "mail_empty", "turn_id": turn_id}, send_lock=send_lock)
+                return
+            sr = audio["sample_rate"]
+            adpcm = audio["adpcm"]
+            chunk_bytes = max(160, (sr * 200) // 2000)
+            ws_send_json(sock, {
+                "type": "tts_start",
+                "turn_id": turn_id,
+                "codec": "ima_adpcm",
+                "sample_rate": sr,
+                "channel": "mail",
+                "msg_id": msg_meta["msg_id"],
+                "sender": msg_meta["sender"],
+            }, send_lock=send_lock)
+            chunks = [adpcm[i:i + chunk_bytes] for i in range(0, len(adpcm), chunk_bytes)]
+            _stream_adpcm_downlink(sock, send_lock, turn_id, chunks, cancel_event)
+            if not cancel_event.is_set():
+                mbox.mark_read(msg_meta["msg_id"])
+                ws_send_json(sock, {"type": "tts_end", "turn_id": turn_id, "msg_id": msg_meta["msg_id"]},
+                             send_lock=send_lock)
+        except (TurnCanceled, OSError):
+            pass
+        except Exception as exc:
+            LOG.exception("ws mail_play failed (turn_id=%s): %s", turn_id, exc)
+            if not cancel_event.is_set():
+                try:
+                    ws_send_json(sock, {"type": "error", "turn_id": turn_id, "error": "internal_error",
+                                        "detail": type(exc).__name__}, send_lock=send_lock)
+                except OSError:
+                    pass
 
     try:
         while True:
             fin, opcode, payload = WsClient.read_frame(read_exact)
             if opcode == 0x8:
                 try:
-                    sock.sendall(ws_encode_server_frame(0x8, b""))
+                    with send_lock:
+                        sock.sendall(ws_encode_server_frame(0x8, b""))
                 except OSError:
                     pass
                 break
             if opcode == 0x9:
-                sock.sendall(ws_encode_server_frame(0xA, payload))
+                with send_lock:
+                    sock.sendall(ws_encode_server_frame(0xA, payload))
                 continue
             if opcode == 0xA:
                 continue
@@ -867,7 +1214,8 @@ def handle_ws(handler):
                 try:
                     msg = json.loads(payload.decode("utf-8"))
                 except (UnicodeDecodeError, json.JSONDecodeError):
-                    ws_send_json(sock, {"type": "error", "turn_id": 0, "error": "bad_json", "detail": "invalid JSON"})
+                    ws_send_json(sock, {"type": "error", "turn_id": 0, "error": "bad_json", "detail": "invalid JSON"},
+                                 send_lock=send_lock)
                     continue
                 mtype = msg.get("type", "")
                 if mtype == "hello":
@@ -877,74 +1225,361 @@ def handle_ws(handler):
                     if sr in (8000, 16000):
                         session["sample_rate"] = sr
                     session["profile"] = "low_cost" if session["sample_rate"] == 8000 else "standard"
-                    ws_send_json(sock, {"type": "hello_ack", "version": PROTO_VERSION, "session_id": session["session_id"]})
+                    with _WS_REG_LOCK:
+                        if registered_device and registered_device != session["device_id"]:
+                            _WS_DEVICES.pop(registered_device, None)
+                        registered_device = session["device_id"]
+                        _WS_DEVICES[registered_device] = (sock, send_lock)
+                    ws_send_json(sock, {"type": "hello_ack", "version": PROTO_VERSION,
+                                        "session_id": session["session_id"]}, send_lock=send_lock)
+                    mbox = get_mailbox_store()
+                    if mbox is not None:
+                        unread = mbox.list_unread(session["device_id"])
+                        if unread:
+                            ws_send_json(sock, {
+                                "type": "mail_notify",
+                                "unread_count": len(unread),
+                                "msg_id": unread[0]["msg_id"],
+                                "sender": unread[0]["sender"],
+                                "transcript": unread[0]["transcript"],
+                            }, send_lock=send_lock)
                 elif mtype == "utterance_start":
+                    cancel_running_turn()
                     turn_id = int(msg.get("turn_id", 0)) & 0xFFFF
                     sr = parse_int(str(msg.get("sample_rate", session["sample_rate"])))
                     if sr in (8000, 16000):
                         session["sample_rate"] = sr
-                    active_turn = {"turn_id": turn_id, "adpcm": bytearray(), "chunks": 0}
+                        session["profile"] = "low_cost" if sr == 8000 else "standard"
+                    channel = str(msg.get("channel", "chat")).strip().lower() or "chat"
+                    target = str(msg.get("target", "family")).strip()[:32] or "family"
+                    if channel == "mail":
+                        max_ms = int(env_float("VB_MAIL_MAX_DURATION_MS", 60000))
+                        max_bytes = (session["sample_rate"] * max_ms) // 2000 + 2048
+                    else:
+                        max_bytes = AUDIO_PROFILES[session["profile"]][1]
+                    active_turn = {
+                        "turn_id": turn_id,
+                        "adpcm": bytearray(),
+                        "chunks": 0,
+                        "channel": channel,
+                        "target": target,
+                        "max_bytes": max_bytes,
+                    }
                 elif mtype == "barge_in":
                     turn_id = int(msg.get("turn_id", 0)) & 0xFFFF
                     aborted_turns.add(turn_id)
                     if active_turn is not None and active_turn["turn_id"] == turn_id:
                         active_turn = None
-                    ws_send_json(sock, {"type": "turn_aborted", "turn_id": turn_id})
+                    cancel_running_turn(turn_id if turn_id != 0 else None)
+                    ws_send_json(sock, {"type": "turn_aborted", "turn_id": turn_id}, send_lock=send_lock)
                 elif mtype == "utterance_end":
                     turn_id = int(msg.get("turn_id", 0)) & 0xFFFF
                     if turn_id in aborted_turns:
-                        ws_send_json(sock, {"type": "turn_aborted", "turn_id": turn_id})
+                        ws_send_json(sock, {"type": "turn_aborted", "turn_id": turn_id}, send_lock=send_lock)
                         continue
                     if active_turn is None or active_turn["turn_id"] != turn_id:
-                        ws_send_json(sock, {"type": "error", "turn_id": turn_id, "error": "bad_turn", "detail": "no active turn"})
+                        ws_send_json(sock, {"type": "error", "turn_id": turn_id, "error": "bad_turn",
+                                            "detail": "no active turn"}, send_lock=send_lock)
                         continue
                     raw_adpcm = bytes(active_turn["adpcm"])
+                    channel = active_turn["channel"]
+                    target = active_turn["target"]
                     active_turn = None
                     if not raw_adpcm:
-                        ws_send_json(sock, {"type": "error", "turn_id": turn_id, "error": "empty_audio", "detail": "no audio chunks received"})
+                        ws_send_json(sock, {"type": "error", "turn_id": turn_id, "error": "empty_audio",
+                                            "detail": "no audio chunks received"}, send_lock=send_lock)
                         continue
-                    pcm16, _ = ima_adpcm_decode(raw_adpcm)
-                    sample_count = msg.get("sample_count")
-                    if isinstance(sample_count, int) and 0 < sample_count * 2 <= len(pcm16):
-                        pcm16 = pcm16[:sample_count * 2]
-                    try:
-                        transcript, _, _ = transcribe(pcm16, session["sample_rate"], 1, dict(session))
-                        transcript = clean_text(transcript, MAX_TRANSCRIPT)
-                        transcript = transcript.encode("utf-8")[:384].decode("utf-8", errors="ignore")
-                        if not transcript:
-                            raise AsrEmpty("empty transcript")
-                    except (AsrError, AsrEmpty, AsrTimeout) as exc:
-                        ws_send_json(sock, {"type": "error", "turn_id": turn_id, "error": "asr_unavailable", "detail": str(exc)})
-                        continue
-                    ws_send_json(sock, {"type": "asr_final", "turn_id": turn_id, "text": transcript})
-                    try:
-                        answer = short_text(model_answer(transcript))
-                    except Exception as exc:
-                        ws_send_json(sock, {"type": "error", "turn_id": turn_id, "error": "model_unavailable", "detail": type(exc).__name__})
-                        continue
-                    ws_send_json(sock, {"type": "llm_final", "turn_id": turn_id, "text": answer})
-                    ws_send_json(sock, {"type": "tts_start", "turn_id": turn_id, "codec": "ima_adpcm", "sample_rate": session["sample_rate"]})
-                    # Emit one bounded silent IMA-ADPCM TTS placeholder chunk (real TTS adapter plugs in here)
-                    ws_send_audio(sock, WS_AUDIO_TYPE_DOWNLINK, WS_AUDIO_FLAG_FIRST | WS_AUDIO_FLAG_LAST,
-                                  turn_id, 0, b"\x00" * 160)
-                    ws_send_json(sock, {"type": "tts_end", "turn_id": turn_id})
+                    cancel_running_turn()
+                    cancel_ev = threading.Event()
+                    worker = threading.Thread(
+                        target=run_voice_turn,
+                        args=(turn_id, raw_adpcm, msg.get("sample_count"), channel, target, dict(session), cancel_ev),
+                        daemon=True,
+                    )
+                    with running_lock:
+                        running_turn["turn_id"] = turn_id
+                        running_turn["cancel"] = cancel_ev
+                        running_turn["thread"] = worker
+                    worker.start()
+                elif mtype == "mail_play":
+                    turn_id = int(msg.get("turn_id", 0)) & 0xFFFF
+                    cancel_running_turn()
+                    cancel_ev = threading.Event()
+                    worker = threading.Thread(
+                        target=run_mail_play,
+                        args=(turn_id, dict(session), cancel_ev),
+                        daemon=True,
+                    )
+                    with running_lock:
+                        running_turn["turn_id"] = turn_id
+                        running_turn["cancel"] = cancel_ev
+                        running_turn["thread"] = worker
+                    worker.start()
                 else:
-                    ws_send_json(sock, {"type": "error", "turn_id": 0, "error": "unknown_type", "detail": str(mtype)})
+                    ws_send_json(sock, {"type": "error", "turn_id": 0, "error": "unknown_type",
+                                        "detail": str(mtype)}, send_lock=send_lock)
             elif opcode == 0x2:
                 if len(payload) < WS_AUDIO_HDR_LEN:
-                    ws_send_json(sock, {"type": "error", "turn_id": 0, "error": "bad_binary", "detail": "short audio header"})
+                    ws_send_json(sock, {"type": "error", "turn_id": 0, "error": "bad_binary",
+                                        "detail": "short audio header"}, send_lock=send_lock)
                     continue
                 frame_type, flags, turn_id, seq, payload_len = struct.unpack(WS_AUDIO_HDR_FMT, payload[:WS_AUDIO_HDR_LEN])
                 if frame_type != WS_AUDIO_TYPE_UPLINK or WS_AUDIO_HDR_LEN + payload_len > len(payload):
-                    ws_send_json(sock, {"type": "error", "turn_id": turn_id, "error": "bad_binary", "detail": "invalid audio frame"})
+                    ws_send_json(sock, {"type": "error", "turn_id": turn_id, "error": "bad_binary",
+                                        "detail": "invalid audio frame"}, send_lock=send_lock)
                     continue
                 if turn_id in aborted_turns:
                     continue
                 if active_turn is not None and active_turn["turn_id"] == turn_id:
+                    if len(active_turn["adpcm"]) + payload_len > active_turn["max_bytes"]:
+                        aborted_turns.add(turn_id)
+                        active_turn = None
+                        ws_send_json(sock, {"type": "error", "turn_id": turn_id, "error": "audio_too_large",
+                                            "detail": "uplink audio exceeds limit"}, send_lock=send_lock)
+                        continue
                     active_turn["adpcm"].extend(payload[WS_AUDIO_HDR_LEN:WS_AUDIO_HDR_LEN + payload_len])
                     active_turn["chunks"] += 1
     except (WsError, OSError, TimeoutError, socket.timeout):
         pass
+    finally:
+        cancel_running_turn()
+        with running_lock:
+            th = running_turn["thread"]
+        if th is not None and th.is_alive():
+            th.join(timeout=1.0)
+        if registered_device:
+            with _WS_REG_LOCK:
+                if _WS_DEVICES.get(registered_device, (None, None))[0] is sock:
+                    _WS_DEVICES.pop(registered_device, None)
+
+
+# --------------------------------------------------------------------------- Memory & Mail HTTP
+def _admin_authorized(headers):
+    return bearer_matches(headers.get("Authorization", ""), os.environ.get("VB_ADMIN_TOKEN", ""))
+
+
+def _read_json_body(handler, max_bytes=16384):
+    length = handler.headers.get("Content-Length", "0").strip()
+    if not length.isdigit() or int(length) <= 0 or int(length) > max_bytes:
+        raise ApiError(400, "bad_request", "invalid body length")
+    try:
+        return json.loads(handler.rfile.read(int(length)).decode("utf-8"))
+    except (ValueError, UnicodeError):
+        raise ApiError(400, "bad_request", "invalid JSON")
+
+
+def handle_memory_get(handler, device_id):
+    if not _admin_authorized(handler.headers):
+        json_response(handler, 404, {"error": "not_found"})
+        return
+    mem = get_memory_store()
+    if mem is None:
+        json_response(handler, 503, {"error": "memory_disabled"})
+        return
+    json_response(handler, 200, mem.get_memory(device_id))
+
+
+def handle_memory_put(handler, device_id):
+    if not _admin_authorized(handler.headers):
+        json_response(handler, 404, {"error": "not_found"})
+        return
+    mem = get_memory_store()
+    if mem is None:
+        json_response(handler, 503, {"error": "memory_disabled"})
+        return
+    try:
+        payload = _read_json_body(handler)
+        prof = mem.update_profile(
+            device_id,
+            child_name=payload.get("child_name"),
+            preferences=payload.get("preferences"),
+            summary=payload.get("summary"),
+        )
+        json_response(handler, 200, {"profile": prof})
+    except ValueError as exc:
+        json_response(handler, 400, {"error": "bad_request", "detail": str(exc)})
+    except ApiError as exc:
+        json_response(handler, exc.status, {"error": exc.error, "detail": exc.detail})
+
+
+def handle_memory_delete(handler, device_id):
+    if not _admin_authorized(handler.headers):
+        json_response(handler, 404, {"error": "not_found"})
+        return
+    mem = get_memory_store()
+    if mem is None:
+        json_response(handler, 503, {"error": "memory_disabled"})
+        return
+    mem.clear_memory(device_id)
+    json_response(handler, 200, {"cleared": True, "device_id": device_id})
+
+
+def handle_mail_family_post(handler):
+    if not _admin_authorized(handler.headers):
+        json_response(handler, 404, {"error": "not_found"})
+        return
+    mbox = get_mailbox_store()
+    if mbox is None:
+        json_response(handler, 503, {"error": "mailbox_disabled"})
+        return
+    try:
+        payload = _read_json_body(handler)
+        device_id = str(payload.get("device_id", "")).strip()
+        member_id = str(payload.get("member_id", "")).strip()
+        wecom_userid = str(payload.get("wecom_userid", "")).strip()
+        if not AUDIO_ID_RE.match(device_id) or not AUDIO_ID_RE.match(member_id):
+            raise ApiError(400, "bad_request", "device_id and member_id must be 1-64 chars of [A-Za-z0-9._:-]")
+        if wecom_userid and not WECOM_USERID_RE.match(wecom_userid):
+            raise ApiError(400, "bad_request", "wecom_userid must be 1-64 chars of [A-Za-z0-9._@:-]")
+        members = mbox.bind_family_member(
+            device_id=device_id,
+            member_id=member_id,
+            role=str(payload.get("role", "parent")),
+            display_name=str(payload.get("display_name", member_id)),
+            wecom_userid=wecom_userid,
+            allowed=bool(payload.get("allowed", True)),
+        )
+        json_response(handler, 200, {"device_id": device_id, "members": members})
+    except ApiError as exc:
+        json_response(handler, exc.status, {"error": exc.error, "detail": exc.detail})
+
+
+def handle_mail_unread(handler):
+    problem = device_auth_problem(handler.headers)
+    if problem:
+        json_response(handler, 401, {"error": "unauthorized", "detail": problem})
+        return
+    mbox = get_mailbox_store()
+    if mbox is None:
+        json_response(handler, 503, {"error": "mailbox_disabled"})
+        return
+    device_id = handler.headers.get("X-VB-Device-Id", "").strip()
+    if not AUDIO_ID_RE.match(device_id):
+        json_response(handler, 400, {"error": "bad_request", "detail": "X-VB-Device-Id is required"})
+        return
+    unread = mbox.list_unread(device_id)
+    json_response(handler, 200, {
+        "version": PROTO_VERSION,
+        "type": "mail_unread",
+        "unread_count": len(unread),
+        "messages": unread,
+    })
+
+
+def handle_mail_audio_get(handler, msg_id):
+    problem = device_auth_problem(handler.headers)
+    if problem:
+        json_response(handler, 401, {"error": "unauthorized", "detail": problem})
+        return
+    mbox = get_mailbox_store()
+    if mbox is None:
+        json_response(handler, 503, {"error": "mailbox_disabled"})
+        return
+    device_id = handler.headers.get("X-VB-Device-Id", "").strip()
+    if not AUDIO_ID_RE.match(device_id):
+        json_response(handler, 400, {"error": "bad_request", "detail": "X-VB-Device-Id is required"})
+        return
+    meta = mbox.get_message_meta(msg_id)
+    if meta is None:
+        json_response(handler, 404, {"error": "not_found"})
+        return
+    if meta["device_id"] != device_id:
+        json_response(handler, 403, {"error": "forbidden"})
+        return
+    audio = mbox.read_audio(msg_id)
+    if audio is None:
+        json_response(handler, 404, {"error": "not_found"})
+        return
+    data = audio["adpcm"]
+    handler.send_response(200)
+    handler.send_header("Content-Type", "application/octet-stream")
+    handler.send_header("X-VB-Codec", "ima_adpcm")
+    handler.send_header("X-VB-Sample-Rate", str(audio["sample_rate"]))
+    handler.send_header("X-VB-Sample-Count", str(audio["sample_count"]))
+    handler.send_header("X-VB-Duration-Ms", str(audio["duration_ms"]))
+    handler.send_header("Content-Length", str(len(data)))
+    handler.end_headers()
+    handler.wfile.write(data)
+
+
+def handle_mail_ack(handler, msg_id):
+    problem = device_auth_problem(handler.headers)
+    if problem:
+        json_response(handler, 401, {"error": "unauthorized", "detail": problem})
+        return
+    mbox = get_mailbox_store()
+    if mbox is None:
+        json_response(handler, 503, {"error": "mailbox_disabled"})
+        return
+    device_id = handler.headers.get("X-VB-Device-Id", "").strip()
+    if not AUDIO_ID_RE.match(device_id):
+        json_response(handler, 400, {"error": "bad_request", "detail": "X-VB-Device-Id is required"})
+        return
+    meta = mbox.get_message_meta(msg_id)
+    if meta is None:
+        json_response(handler, 404, {"error": "not_found"})
+        return
+    if meta["device_id"] != device_id:
+        json_response(handler, 403, {"error": "forbidden"})
+        return
+    ok = mbox.mark_read(msg_id)
+    if not ok:
+        json_response(handler, 404, {"error": "not_found"})
+        return
+    json_response(handler, 200, {"ok": True, "msg_id": msg_id})
+
+
+def handle_wecom_get(handler):
+    qs = urllib.parse.parse_qs(urllib.parse.urlsplit(handler.path).query)
+    wecom = get_wecom_adapter()
+    sig = (qs.get("msg_signature") or [""])[0]
+    ts = (qs.get("timestamp") or [""])[0]
+    nonce = (qs.get("nonce") or [""])[0]
+    echostr = (qs.get("echostr") or [""])[0]
+    if not verify_wecom_signature(wecom.callback_token, ts, nonce, sig, echostr):
+        json_response(handler, 403, {"error": "invalid_signature"})
+        return
+    data = echostr.encode("utf-8")
+    handler.send_response(200)
+    handler.send_header("Content-Type", "text/plain; charset=utf-8")
+    handler.send_header("Content-Length", str(len(data)))
+    handler.end_headers()
+    handler.wfile.write(data)
+
+
+def handle_wecom_post(handler):
+    mbox = get_mailbox_store()
+    if mbox is None:
+        json_response(handler, 503, {"error": "mailbox_disabled"})
+        return
+    wecom = get_wecom_adapter()
+    if not wecom.callback_token:
+        json_response(handler, 503, {"error": "wecom_not_configured", "detail": "VB_WECOM_CALLBACK_TOKEN is not set"})
+        return
+    qs = urllib.parse.parse_qs(urllib.parse.urlsplit(handler.path).query)
+    sig = (qs.get("msg_signature") or [""])[0]
+    ts = (qs.get("timestamp") or [""])[0]
+    nonce = (qs.get("nonce") or [""])[0]
+    if not verify_wecom_signature(wecom.callback_token, ts, nonce, sig):
+        json_response(handler, 403, {"error": "invalid_signature"})
+        return
+    length = handler.headers.get("Content-Length", "0").strip()
+    if not length.isdigit() or int(length) <= 0 or int(length) > 65536:
+        json_response(handler, 400, {"error": "bad_request", "detail": "invalid xml body length"})
+        return
+    xml_bytes = handler.rfile.read(int(length))
+    try:
+        tts = build_tts_adapter(WsClient)
+        result = wecom.handle_callback_xml(
+            xml_bytes,
+            mailbox_store=mbox,
+            tts_adapter=tts,
+            notify_device=notify_ws_device,
+        )
+        json_response(handler, 200, result)
+    except WeComError as exc:
+        code = 403 if str(exc) in ("unauthorized_sender", "invalid_corp_id") else 400
+        json_response(handler, code, {"error": "wecom_error", "detail": str(exc)})
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -959,6 +1594,15 @@ class Handler(BaseHTTPRequestHandler):
             self.serve_metrics()
         elif path == "/v1/ws":
             handle_ws(self)
+        elif path.startswith("/v1/memory/"):
+            handle_memory_get(self, path[len("/v1/memory/"):].strip("/"))
+        elif path == "/v1/mail/unread":
+            handle_mail_unread(self)
+        elif path.startswith("/v1/mail/") and path.endswith("/audio"):
+            msg_id = path[len("/v1/mail/"):-len("/audio")].strip("/")
+            handle_mail_audio_get(self, msg_id)
+        elif path == "/v1/wechat/wecom/callback":
+            handle_wecom_get(self)
         else:
             json_response(self, 404, {"error": "not_found"})
 
@@ -976,11 +1620,32 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_POST(self):
-        path = self.path.rstrip("/")
+        path = self.path.split("?", 1)[0].rstrip("/")
         if path == "/v1/chat":
             handle_chat(self)
         elif path == "/v1/audio":
             handle_audio(self)
+        elif path == "/v1/mail/family":
+            handle_mail_family_post(self)
+        elif path.startswith("/v1/mail/") and path.endswith("/ack"):
+            msg_id = path[len("/v1/mail/"):-len("/ack")].strip("/")
+            handle_mail_ack(self, msg_id)
+        elif path == "/v1/wechat/wecom/callback":
+            handle_wecom_post(self)
+        else:
+            json_response(self, 404, {"error": "not_found"})
+
+    def do_PUT(self):
+        path = self.path.split("?", 1)[0].rstrip("/")
+        if path.startswith("/v1/memory/"):
+            handle_memory_put(self, path[len("/v1/memory/"):].strip("/"))
+        else:
+            json_response(self, 404, {"error": "not_found"})
+
+    def do_DELETE(self):
+        path = self.path.split("?", 1)[0].rstrip("/")
+        if path.startswith("/v1/memory/"):
+            handle_memory_delete(self, path[len("/v1/memory/"):].strip("/"))
         else:
             json_response(self, 404, {"error": "not_found"})
 
@@ -1002,8 +1667,8 @@ def main():
     # The public endpoint is provided by the reverse proxy; keep the gateway on
     # loopback so the device has one stable public URL while the application
     # port is not exposed as a second public interface.
-    LOG.info("listening on %s:%d model_mode=%s asr_mode=%s", host, port,
-             os.environ.get("VB_MODEL_MODE", "echo"), mode)
+    LOG.info("listening on %s:%d model_mode=%s asr_mode=%s tts_mode=%s", host, port,
+             os.environ.get("VB_MODEL_MODE", "echo"), mode, os.environ.get("VB_TTS_MODE", "stub"))
     try:
         server.serve_forever()
     finally:

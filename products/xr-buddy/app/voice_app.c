@@ -217,6 +217,7 @@ static void ws_on_tts_chunk(void *ctx, const vb_ws_audio_hdr_t *hdr,
         if (vb_adpcm_decode(&a->tts_dec, data + off, nb, ns, pcm, 64u) != VB_OK)
             break;
         ws_tts_append(a, pcm, ns);
+        ws_tts_drain(a);
         off = (uint16_t)(off + nb);
     }
 }

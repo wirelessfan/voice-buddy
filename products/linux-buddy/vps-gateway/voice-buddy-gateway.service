@@ -16,7 +16,7 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/var/log/voice-buddy
+ReadWritePaths=/var/log/voice-buddy /var/lib/voice-buddy
 
 [Install]
 WantedBy=multi-user.target

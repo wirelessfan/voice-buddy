@@ -83,7 +83,7 @@ extern "C" {
 #if VB_VOICE_WS_ENABLED
 #define VB_VOICE_WS_TIMEOUT_MS_DEFAULT 4000u /* WS connect/read budget */
 #define VB_VOICE_TTS_FRAME_MAX 160u /* one 10 ms PCM frame at 16 kHz */
-#define VB_VOICE_TTS_QUEUE_SAMPLES (VB_VOICE_TTS_FRAME_MAX * 8u) /* 8 frames */
+#define VB_VOICE_TTS_QUEUE_SAMPLES (VB_VOICE_TTS_FRAME_MAX * 40u) /* 40 frames (400 ms @ 16 kHz) */
 #endif
 
 typedef struct vb_voice_app_cfg {

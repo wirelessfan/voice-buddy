@@ -37,7 +37,7 @@
 | 项 | 现状 | 依据 |
 |---|---|---|
 | 公网入口 | Caddy 公网站点内 `handle_path /voice-buddy/*` → `127.0.0.1:18082`（转发前去掉 `/voice-buddy` 前缀） | `caddy-voice-buddy.caddy` |
-| 网关进程 | `products/linux-buddy/vps-gateway/voice_gateway.py`（`SERVER_VERSION` 0.2），标准库 `ThreadingHTTPServer`，只监听 loopback；`VB_MODEL_MODE=echo\|openai_compatible`，`VB_ASR_MODE=stub\|bailian` | 源码 |
+| 网关进程 | `products/linux-buddy/vps-gateway/voice_gateway.py`（`SERVER_VERSION` 0.3），标准库 `ThreadingHTTPServer`，只监听 loopback；`VB_MODEL_MODE=echo\|openai_compatible`，`VB_ASR_MODE=stub\|bailian`，`VB_TTS_MODE=stub\|bailian`（WeCom 回调仅支持明文模式，端侧 `vb_cloud_ws` 暂未对接 `channel="mail"`） | 源码 |
 | `GET /healthz` | 200 `{"ok":true,"service":"voice-buddy-gateway"}`，只表示进程存活 | `[实测]` |
 | `GET /metrics` | Prometheus 文本；只在带 `Authorization: Bearer $VB_ADMIN_TOKEN` 时返回，否则 404（公网代理转发所有 `/voice-buddy/*`，不能靠路径隐藏） | `[实测]` |
 | `POST /v1/chat` | 200 `chat_result{version,type,session_id,seq,answer}`；无 token → 401 `unauthorized`；信封非法（含负数或非整数 `seq`）→ 400 `bad_request`；上游失败 → 502 `model_unavailable` | `[实测]` |

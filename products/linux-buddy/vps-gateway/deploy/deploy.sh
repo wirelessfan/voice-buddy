@@ -82,7 +82,7 @@ changed_sets() {
 import json, sys, urllib.request
 
 api, target, gateway_path, qemu_path = sys.argv[1:5]
-runtime = ("voice_gateway.py", "deploy_vps.sh", "voice-buddy-gateway.service", "deploy/")
+runtime = ("voice_gateway.py", "ai_adapter.py", "memory_store.py", "mailbox.py", "wechat_wecom_adapter.py", "deploy_vps.sh", "voice-buddy-gateway.service", "deploy/")
 gateway = gateway_path + "/"
 firmware = qemu_path + "/"
 # the firmware build also compiles port/ and the common sources it links
