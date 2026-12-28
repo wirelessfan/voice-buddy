@@ -843,7 +843,8 @@ def handle_chat(handler):
         payload = json.loads(handler.rfile.read(int(length)).decode("utf-8"))
         seq = payload.get("seq")
         valid = (payload.get("version") == PROTO_VERSION and payload.get("type") == "chat"
-                 and isinstance(payload.get("device_id"), str) and isinstance(payload.get("session_id"), str)
+                 and isinstance(payload.get("device_id"), str) and bool(AUDIO_ID_RE.match(payload["device_id"]))
+                 and isinstance(payload.get("session_id"), str)
                  and isinstance(seq, int) and not isinstance(seq, bool) and seq >= 0
                  and isinstance(payload.get("text"), str)
                  and bool(payload["text"].strip()) and len(payload["text"].encode("utf-8")) <= MAX_TEXT)
@@ -1219,7 +1220,12 @@ def handle_ws(handler):
                     continue
                 mtype = msg.get("type", "")
                 if mtype == "hello":
-                    session["device_id"] = str(msg.get("device_id", session["device_id"]))[:64]
+                    dev_id = str(msg.get("device_id", session["device_id"])).strip()
+                    if not AUDIO_ID_RE.match(dev_id):
+                        ws_send_json(sock, {"type": "error", "turn_id": 0, "error": "bad_request",
+                                            "detail": "invalid device_id"}, send_lock=send_lock)
+                        continue
+                    session["device_id"] = dev_id
                     session["session_id"] = str(msg.get("session_id", session["session_id"]))[:64]
                     sr = parse_int(str(msg.get("sample_rate", 16000)))
                     if sr in (8000, 16000):

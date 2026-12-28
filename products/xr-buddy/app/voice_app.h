@@ -221,6 +221,8 @@ typedef struct vb_voice_app {
     uint32_t ws_bargeins;
     uint32_t ws_hold_until;    /* osal millis: no WS reconnect before this */
     uint32_t ws_turn_start_ms; /* osal millis: utterance_end sent */
+    uint32_t ws_last_poll_ms;  /* osal millis: last idle mail_notify poll */
+    uint32_t ws_last_ping_ms;  /* osal millis: last idle keepalive ping */
     char ws_err_name[48];
     char ws_err_detail[96];
     bool session_started;      /* HTTP session connect() was issued */
@@ -265,6 +267,13 @@ int vb_voice_app_set_mode(vb_voice_app_t *app, vb_transport_mode_t mode);
  * flush local playback, cancel the active capture or reply wait, bump the
  * generation fence and send the barge_in control message. */
 int vb_voice_app_barge_in(vb_voice_app_t *app, const char *reason);
+
+/* Start a kids voice-mail upload turn (channel="mail") on the WS transport. */
+int vb_voice_app_send_mail(vb_voice_app_t *app, const char *target,
+                           uint16_t *out_turn_id);
+
+/* Request playback of the next unread incoming voice mail on the WS transport. */
+int vb_voice_app_play_mail(vb_voice_app_t *app, uint16_t *out_turn_id);
 
 vb_transport_mode_t vb_voice_app_transport_mode(const vb_voice_app_t *app);
 

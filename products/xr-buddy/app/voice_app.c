@@ -449,9 +449,31 @@ static int ws_poll(vb_voice_app_t *app, vb_voice_app_trigger_fn trigger,
                 app->ws_want_poll = 0u;
             } else {
                 rc = vb_cloud_ws_poll(&app->ws, 20u);
+                app->ws_last_poll_ms = now;
                 if (rc != VB_OK && rc != VB_ERR_TIMEOUT) {
                     if (app->ws.conn != NULL) vb_cloud_ws_close(&app->ws);
                     app->ws_want_poll = 0u;
+                    app->ws_hold_until = app_now_ms(app) + 500u;
+                }
+                now = app_now_ms(app);
+            }
+        } else if (app->ws.conn != NULL) {
+            /* Idle READY maintenance: low-frequency poll for unsolicited mail_notify
+             * and periodic WS Ping keepalive so the gateway's 30 s idle timeout
+             * does not silently drop the socket. */
+            if (now - app->ws_last_ping_ms >= 15000u) {
+                app->ws_last_ping_ms = now;
+                rc = vb_cloud_ws_ping(&app->ws);
+                if (rc != VB_OK) {
+                    vb_cloud_ws_close(&app->ws);
+                    app->ws_hold_until = app_now_ms(app) + 500u;
+                }
+            }
+            if (app->ws.conn != NULL && now - app->ws_last_poll_ms >= 50u) {
+                app->ws_last_poll_ms = now;
+                rc = vb_cloud_ws_poll(&app->ws, 5u);
+                if (rc != VB_OK && rc != VB_ERR_TIMEOUT) {
+                    if (app->ws.conn != NULL) vb_cloud_ws_close(&app->ws);
                     app->ws_hold_until = app_now_ms(app) + 500u;
                 }
                 now = app_now_ms(app);
@@ -642,6 +664,66 @@ int vb_voice_app_barge_in(vb_voice_app_t *app, const char *reason)
         app->ws_hold_until = app_now_ms(app) + 500u;
     }
     return rc;
+}
+
+int vb_voice_app_send_mail(vb_voice_app_t *app, const char *target,
+                           uint16_t *out_turn_id)
+{
+    uint16_t tid = 0u;
+    uint32_t now;
+    int rc;
+
+    if (app == NULL || !app->initialized) return VB_ERR_INVALID_ARG;
+    if (app->ws_mode != VB_TRANSPORT_WS) return VB_ERR_NOT_SUPPORTED;
+    now = app_now_ms(app);
+    rc = ws_ensure_connected(app, now);
+    if (rc != VB_OK) return rc;
+    rc = vb_cloud_ws_start_mail_turn(&app->ws, target, &tid);
+    if (rc != VB_OK) {
+        if (app->ws.conn != NULL) vb_cloud_ws_close(&app->ws);
+        app->ws_hold_until = app_now_ms(app) + 500u;
+        return rc;
+    }
+    app->ws_turn_id = tid;
+    app->ws_turn_active = 1u;
+    app->ws_tts_ended = 0u;
+    app->ws_turn_start_ms = app_now_ms(app);
+    app->state = VB_VOICE_APP_UPLOADING;
+    if (out_turn_id != NULL) *out_turn_id = tid;
+    return VB_OK;
+}
+
+int vb_voice_app_play_mail(vb_voice_app_t *app, uint16_t *out_turn_id)
+{
+    uint16_t tid = 0u;
+    uint32_t now;
+    int rc;
+
+    if (app == NULL || !app->initialized) return VB_ERR_INVALID_ARG;
+    if (app->ws_mode != VB_TRANSPORT_WS) return VB_ERR_NOT_SUPPORTED;
+    now = app_now_ms(app);
+    rc = ws_ensure_connected(app, now);
+    if (rc != VB_OK) return rc;
+    if (app->capturing || app->state == VB_VOICE_APP_CAPTURING) {
+        app->capturing = 0u;
+        (void)vb_pipe_cancel(&app->pipe);
+    }
+    ws_reset_playback(app);
+    rc = vb_cloud_ws_play_mail(&app->ws, &tid);
+    if (rc != VB_OK) {
+        if (app->ws.conn != NULL) vb_cloud_ws_close(&app->ws);
+        app->ws_hold_until = app_now_ms(app) + 500u;
+        return rc;
+    }
+    app->ws_turn_id = tid;
+    app->ws_turn_active = 1u;
+    app->ws_tts_ended = 0u;
+    app->ws_tts_chunks = 0u;
+    app->ws_tts_bytes = 0u;
+    app->ws_turn_start_ms = app_now_ms(app);
+    app->state = VB_VOICE_APP_UPLOADING;
+    if (out_turn_id != NULL) *out_turn_id = tid;
+    return VB_OK;
 }
 
 vb_transport_mode_t vb_voice_app_transport_mode(const vb_voice_app_t *app)

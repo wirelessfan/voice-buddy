@@ -291,6 +291,34 @@ static void voice_on_ws_error(void *ctx, uint16_t turn_id, const char *error,
     fflush(stdout);
 }
 
+static void voice_on_mail_sent(void *ctx, uint16_t turn_id, const char *msg_id,
+                               const char *target, int pushed)
+{
+    (void)ctx;
+    printf("[voice] mail sent turn=%u msg_id=%s target=%s pushed=%d\n",
+           (unsigned)turn_id, msg_id != NULL ? msg_id : "",
+           target != NULL ? target : "", pushed);
+    fflush(stdout);
+}
+
+static void voice_on_mail_notify(void *ctx, uint32_t unread_count,
+                                 const char *msg_id, const char *sender,
+                                 const char *transcript)
+{
+    (void)ctx;
+    printf("[voice] mail notify unread=%u msg_id=%s sender=%s text=%s\n",
+           (unsigned)unread_count, msg_id != NULL ? msg_id : "",
+           sender != NULL ? sender : "", transcript != NULL ? transcript : "");
+    fflush(stdout);
+}
+
+static void voice_on_mail_empty(void *ctx, uint16_t turn_id)
+{
+    (void)ctx;
+    printf("[voice] mail empty turn=%u\n", (unsigned)turn_id);
+    fflush(stdout);
+}
+
 static void voice_print_status(void)
 {
     vb_voice_app_ws_info_t wi;
@@ -656,6 +684,9 @@ int main(void)
     cfg.on_tts_start = voice_on_tts_start;
     cfg.on_tts_end = voice_on_tts_end;
     cfg.on_turn_aborted = voice_on_turn_aborted;
+    cfg.on_mail_sent = voice_on_mail_sent;
+    cfg.on_mail_notify = voice_on_mail_notify;
+    cfg.on_mail_empty = voice_on_mail_empty;
     cfg.play_flush = voice_play_flush_cb;
     cfg.play_flush_ctx = &audio;
     cfg.on_play_flush = voice_on_play_flush;

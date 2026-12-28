@@ -124,6 +124,9 @@ int vb_cloud_ws_start_mail_turn(vb_cloud_ws_t *client, const char *target,
 /* Request playback of the next unread incoming voice mail (sends mail_play). */
 int vb_cloud_ws_play_mail(vb_cloud_ws_t *client, uint16_t *out_turn_id);
 
+/* Send a WebSocket Ping frame for idle connection keepalive. */
+int vb_cloud_ws_ping(vb_cloud_ws_t *client);
+
 /* Send one uplink ADPCM audio chunk with 8-byte LE binary header. */
 int vb_cloud_ws_send_audio_chunk(vb_cloud_ws_t *client, const uint8_t *data,
                                  uint16_t len, uint8_t flags);

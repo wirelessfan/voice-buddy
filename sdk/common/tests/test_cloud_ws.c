@@ -294,7 +294,8 @@ int main(void)
     CHECK(vb_cloud_ws_start_turn(&client, &turn2) == VB_OK);
     CHECK(turn2 == 3u && client.state == VB_CLOUD_WS_UPLINK);
 
-    /* 4. Kids voice mail: channel="mail" + mail_sent + mail_notify + mail_play/mail_empty */
+    /* 4. Kids voice mail: target validation + channel="mail" + mail_sent + mail_notify + mail_play/mail_empty + ping */
+    CHECK(vb_cloud_ws_start_mail_turn(&client, "bad\"target", &turn2) == VB_ERR_INVALID_ARG);
     CHECK(vb_cloud_ws_start_mail_turn(&client, "mom", &turn2) == VB_OK);
     CHECK(turn2 == 4u && client.state == VB_CLOUD_WS_UPLINK);
     CHECK(vb_cloud_ws_send_audio_chunk(&client, adpcm, sizeof(adpcm),
@@ -321,6 +322,13 @@ int main(void)
     CHECK(vb_cloud_ws_poll(&client, 100u) == VB_OK);
     CHECK(client.state == VB_CLOUD_WS_IDLE);
     CHECK(obs.mail_empty_count == 1);
+
+    /* Calling mail_play while WAIT_REPLY triggers L1 flush; json_get_bool rejects "truex" */
+    CHECK(vb_cloud_ws_start_turn(&client, &turn2) == VB_OK);
+    CHECK(vb_cloud_ws_end_turn(&client, 160u, 10u) == VB_OK);
+    CHECK(vb_cloud_ws_play_mail(&client, &turn2) == VB_OK);
+    CHECK(obs.flush_count == 2);
+    CHECK(vb_cloud_ws_ping(&client) == VB_OK);
 
     vb_cloud_ws_close(&client);
     CHECK(net.closed == 1 && client.state == VB_CLOUD_WS_DISCONNECTED);

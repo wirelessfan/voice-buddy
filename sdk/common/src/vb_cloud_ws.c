@@ -242,6 +242,27 @@ static int json_get_uint32(const char *json, uint32_t len, const char *key,
     return 0;
 }
 
+static int is_ident_char(char c)
+{
+    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+           (c >= '0' && c <= '9') || c == '_';
+}
+
+static int is_valid_mail_target(const char *s)
+{
+    size_t i = 0u;
+    if (s == NULL || s[0] == '\0') return 0;
+    while (s[i] != '\0') {
+        char c = s[i];
+        int ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                 (c >= '0' && c <= '9') || c == '.' || c == '_' ||
+                 c == ':' || c == '-';
+        if (!ok || i >= 32u) return 0;
+        i++;
+    }
+    return 1;
+}
+
 static int json_get_bool(const char *json, uint32_t len, const char *key, int *out)
 {
     char pat[40];
@@ -264,11 +285,13 @@ static int json_get_bool(const char *json, uint32_t len, const char *key, int *o
         if (p >= len || json[p] != ':') continue;
         p++;
         while (p < len && (json[p] == ' ' || json[p] == '\t')) p++;
-        if (p + 4u <= len && memcmp(json + p, "true", 4u) == 0) {
+        if (p + 4u <= len && memcmp(json + p, "true", 4u) == 0 &&
+            (p + 4u == len || !is_ident_char(json[p + 4u]))) {
             *out = 1;
             return 1;
         }
-        if (p + 5u <= len && memcmp(json + p, "false", 5u) == 0) {
+        if (p + 5u <= len && memcmp(json + p, "false", 5u) == 0 &&
+            (p + 5u == len || !is_ident_char(json[p + 5u]))) {
             *out = 0;
             return 1;
         }
@@ -685,6 +708,7 @@ int vb_cloud_ws_start_mail_turn(vb_cloud_ws_t *client, const char *target,
     int rc;
 
     if (client == NULL) return VB_ERR_INVALID_ARG;
+    if (!is_valid_mail_target(tgt)) return VB_ERR_INVALID_ARG;
     if (client->conn == NULL || client->state == VB_CLOUD_WS_DISCONNECTED)
         return VB_ERR_STATE;
 
@@ -712,6 +736,15 @@ int vb_cloud_ws_play_mail(vb_cloud_ws_t *client, uint16_t *out_turn_id)
     if (client->conn == NULL || client->state == VB_CLOUD_WS_DISCONNECTED)
         return VB_ERR_STATE;
 
+    /* L1 cleanup when interrupting an active turn before starting mail_play. */
+    if (client->state == VB_CLOUD_WS_UPLINK ||
+        client->state == VB_CLOUD_WS_WAIT_REPLY ||
+        client->state == VB_CLOUD_WS_SPEAKING) {
+        if (client->cb.on_play_flush != NULL) {
+            client->cb.on_play_flush(client->cb_ctx, client->active_turn_id);
+        }
+    }
+
     client->active_turn_id = bump_turn_id(client->active_turn_id);
     client->tx_seq = 0u;
     snprintf(msg, sizeof(msg),
@@ -723,6 +756,14 @@ int vb_cloud_ws_play_mail(vb_cloud_ws_t *client, uint16_t *out_turn_id)
     client->state = VB_CLOUD_WS_WAIT_REPLY;
     if (out_turn_id != NULL) *out_turn_id = client->active_turn_id;
     return VB_OK;
+}
+
+int vb_cloud_ws_ping(vb_cloud_ws_t *client)
+{
+    if (client == NULL) return VB_ERR_INVALID_ARG;
+    if (client->conn == NULL || client->state == VB_CLOUD_WS_DISCONNECTED)
+        return VB_ERR_STATE;
+    return ws_send_frame(client, VB_WS_OPCODE_PING, NULL, 0u);
 }
 
 int vb_cloud_ws_send_audio_chunk(vb_cloud_ws_t *client, const uint8_t *data,
