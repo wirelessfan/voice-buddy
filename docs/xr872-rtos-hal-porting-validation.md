@@ -155,6 +155,18 @@ Linux QEMU 来自 `wirelessfan/qemu-ext` 提交 `b7dc4cef09360358785e64c891db652
 | 硬件 DBG profile（XIP SDK 库隔离） | `make -C products/xr-buddy/firmware/gcc VB_APP=voice VB_BOARD=dbg __CONFIG_ROM=y __CONFIG_XIP=y VB_SDK_LIB_DIR=/root/vb/vbxip-libs` | rc=0，text 439748 / data 2408 / bss 172016，`vb_voice.axf` 5,240,744 B |
 | 既有回归 | qtest `all`、`NETWORK_ONLY=y VB_APP=network`、`sdk/common test`、`xr-buddy/tests`、`host-buddy`、网关 7 项 unittest | 全部通过（qtest text 127140，network text 93368） |
 
+- 评审修复（P0/P1，2026-12-28 二次提交）：`voice_main.c` 把 `vb_xr872_pm_init`/`vb_pm_sm_init`
+  移到 `VB_VOICE_PM_LOCK_NET` 加锁之前（原先把加锁放在 `pm_sm.ops==NULL` 时静默返回）；
+  `xr872_flash.c` 为 probe/read/erase/program 加 `HAL_Flash_Open/Close`（flash 设备互斥）；
+  `xr872_ota.c` 修正 `layout_ok` 赋值（成功=1）、`golden_store` 拒绝超过单槽上限的镜像；
+  NV 改为先写 payload 回读校验、最后写 header（与 golden 相同的提交顺序）；`write_region`
+  要求 addr/len 4 KiB 对齐（不做部分扇区擦除）；`xr872_pm.c` 硬件 enter：失败时恢复 PA
+  pinmux/电平，唤醒后先 `clear_sources()` 再恢复 PA/TALK pinmux，PA 电平用
+  `VB_BOARD_PA_ON_LEVEL`、TALK 用 `VB_BOARD_KEY_TALK_PORT/PIN` 宏。回归：p5 自检
+  `result=0`（新增 layout_ok、golden oversize、write_region 非对齐拒绝断言）、sleep
+  voice `answers=2 pm_sleeps=701`、100 轮 `answers=100 result=0`、host 全过、HW DBG 交叉
+  编译 rc=0。
+
 - 真板项（HTTPS 对真实 VPS 域名、真实 AP/RF、SNTP 实际时延、MIC 声学、真实 ASR）**待样机验证 / 待真实云联调**；
   本地 HTTPS 仅证明证书链/主机名校验代码路径，不把自签证书写成公网验证通过。
 - AEC 仍不注册；`vb_voice_app` 不依赖 `vb_aec_ops`（可选旁路）。

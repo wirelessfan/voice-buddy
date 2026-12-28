@@ -82,12 +82,11 @@ static void flash_probe_once(void)
     if (chip->minEraseSize != NULL) {
         erase = erase_bytes_from_mode(chip->minEraseSize(chip));
     }
-    if (chip->jedecID != NULL && dev->drv != NULL &&
-        dev->drv->open != NULL && dev->drv->close != NULL) {
+    if (chip->jedecID != NULL && HAL_Flash_Open(VB_XR872_FLASH_DEV,
+                                                   VB_FLASH_OPEN_TIMEOUT_MS) == HAL_OK) {
         uint32_t id = 0u;
-        dev->drv->open(chip);
         if (chip->jedecID(chip, &id) < 0) id = 0u;
-        dev->drv->close(chip);
+        (void)HAL_Flash_Close(VB_XR872_FLASH_DEV);
         jedec = id & 0xFFFFFFu;
     }
     g_flash_info.jedec_id = jedec;
@@ -132,38 +131,50 @@ static int flash_can_write(void)
 
 int vb_xr872_flash_read(uint32_t addr, void *buf, uint32_t len)
 {
+    HAL_Status rc;
+
     if (buf == NULL || len == 0u) return VB_ERR_INVALID_ARG;
     if (!flash_ready()) return VB_ERR_NOT_READY;
     if (addr > g_flash_info.capacity || len > g_flash_info.capacity - addr)
         return VB_ERR_INVALID_ARG;
-    if (HAL_Flash_Read(VB_XR872_FLASH_DEV, addr, (uint8_t *)buf, len) != HAL_OK)
-        return VB_ERR_IO;
-    return VB_OK;
+    if (HAL_Flash_Open(VB_XR872_FLASH_DEV, VB_FLASH_OPEN_TIMEOUT_MS) != HAL_OK)
+        return VB_ERR_BUSY;
+    rc = HAL_Flash_Read(VB_XR872_FLASH_DEV, addr, (uint8_t *)buf, len);
+    (void)HAL_Flash_Close(VB_XR872_FLASH_DEV);
+    return (rc == HAL_OK) ? VB_OK : VB_ERR_IO;
 }
 
 int vb_xr872_flash_erase(uint32_t addr, uint32_t len)
 {
+    HAL_Status rc;
+
     if (len == 0u || (addr % VB_FLASH_ERASE_BLOCK) != 0u ||
         (len % VB_FLASH_ERASE_BLOCK) != 0u)
         return VB_ERR_INVALID_ARG;
     if (!flash_can_write()) return VB_ERR_NOT_READY;
     if (addr >= VB_XR872_FLASH_MAP_END || len > VB_XR872_FLASH_MAP_END - addr)
         return VB_ERR_INVALID_ARG;
-    if (HAL_Flash_Erase(VB_XR872_FLASH_DEV, FLASH_ERASE_4KB, addr,
-                        len / VB_FLASH_ERASE_BLOCK) != HAL_OK)
-        return VB_ERR_IO;
-    return VB_OK;
+    if (HAL_Flash_Open(VB_XR872_FLASH_DEV, VB_FLASH_OPEN_TIMEOUT_MS) != HAL_OK)
+        return VB_ERR_BUSY;
+    rc = HAL_Flash_Erase(VB_XR872_FLASH_DEV, FLASH_ERASE_4KB, addr,
+                         len / VB_FLASH_ERASE_BLOCK);
+    (void)HAL_Flash_Close(VB_XR872_FLASH_DEV);
+    return (rc == HAL_OK) ? VB_OK : VB_ERR_IO;
 }
 
 int vb_xr872_flash_program(uint32_t addr, const uint8_t *buf, uint32_t len)
 {
+    HAL_Status rc;
+
     if (buf == NULL || len == 0u) return VB_ERR_INVALID_ARG;
     if (!flash_can_write()) return VB_ERR_NOT_READY;
     if (addr >= VB_XR872_FLASH_MAP_END || len > VB_XR872_FLASH_MAP_END - addr)
         return VB_ERR_INVALID_ARG;
-    if (HAL_Flash_Write(VB_XR872_FLASH_DEV, addr, buf, len) != HAL_OK)
-        return VB_ERR_IO;
-    return VB_OK;
+    if (HAL_Flash_Open(VB_XR872_FLASH_DEV, VB_FLASH_OPEN_TIMEOUT_MS) != HAL_OK)
+        return VB_ERR_BUSY;
+    rc = HAL_Flash_Write(VB_XR872_FLASH_DEV, addr, buf, len);
+    (void)HAL_Flash_Close(VB_XR872_FLASH_DEV);
+    return (rc == HAL_OK) ? VB_OK : VB_ERR_IO;
 }
 
 int vb_xr872_flash_write_region(uint32_t region_addr, uint32_t region_size,
@@ -176,15 +187,15 @@ int vb_xr872_flash_write_region(uint32_t region_addr, uint32_t region_size,
 
     if (buf == NULL || len == 0u || region_size == 0u ||
         (region_addr % VB_FLASH_ERASE_BLOCK) != 0u ||
-        (region_size % VB_FLASH_ERASE_BLOCK) != 0u)
+        (region_size % VB_FLASH_ERASE_BLOCK) != 0u ||
+        (addr % VB_FLASH_ERASE_BLOCK) != 0u ||
+        (len % VB_FLASH_ERASE_BLOCK) != 0u)
         return VB_ERR_INVALID_ARG;
     if (addr < region_addr || addr - region_addr >= region_size ||
         len > region_size - (addr - region_addr))
         return VB_ERR_INVALID_ARG;
-    start = (addr / VB_FLASH_ERASE_BLOCK) * VB_FLASH_ERASE_BLOCK;
+    start = addr;
     end = addr + len;
-    if ((end % VB_FLASH_ERASE_BLOCK) != 0u)
-        end += VB_FLASH_ERASE_BLOCK - (end % VB_FLASH_ERASE_BLOCK);
     rc = vb_xr872_flash_erase(start, end - start);
     if (rc != VB_OK) return rc;
     rc = vb_xr872_flash_program(addr, buf, len);
@@ -305,6 +316,15 @@ int vb_xr872_flash_nv_write(const void *buf, uint32_t len)
     base = VB_XR872_FLASH_NV_ADDR + target * VB_XR872_FLASH_NV_SECTOR_SIZE;
     rc = vb_xr872_flash_erase(base, VB_XR872_FLASH_NV_SECTOR_SIZE);
     if (rc != VB_OK) return rc;
+    /* Payload first and read back before the header: a power loss before the
+     * header lands leaves the sector without a valid magic (same commit order
+     * as the golden image). Only then write the header that makes the record
+     * visible to nv_sector_valid(). */
+    rc = vb_xr872_flash_program(base + VB_NV_HDR_SIZE, (const uint8_t *)buf, len);
+    if (rc != VB_OK) return rc;
+    if (vb_xr872_flash_read(base + VB_NV_HDR_SIZE, check, len) != VB_OK ||
+        memcmp(check, buf, len) != 0)
+        return VB_ERR_IO;
     memset(&h, 0, sizeof(h));
     h.magic = VB_NV_MAGIC;
     h.version = (uint16_t)VB_NV_VERSION;
@@ -313,11 +333,6 @@ int vb_xr872_flash_nv_write(const void *buf, uint32_t len)
     h.crc = vb_xr872_crc32(0u, (const uint8_t *)buf, len);
     rc = vb_xr872_flash_program(base, (const uint8_t *)&h, sizeof(h));
     if (rc != VB_OK) return rc;
-    rc = vb_xr872_flash_program(base + VB_NV_HDR_SIZE, (const uint8_t *)buf, len);
-    if (rc != VB_OK) return rc;
-    if (vb_xr872_flash_read(base + VB_NV_HDR_SIZE, check, len) != VB_OK ||
-        memcmp(check, buf, len) != 0)
-        return VB_ERR_IO;
     if (!nv_sector_valid(target, NULL, NULL, NULL)) return VB_ERR_IO;
     return VB_OK;
 }

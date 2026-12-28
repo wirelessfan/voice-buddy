@@ -101,6 +101,23 @@ static int check_flash(void)
           VB_ERR_INVALID_ARG);
     CHECK(vb_xr872_flash_scratch_read(VB_XR872_FLASH_SCRATCH_SIZE, buf, 1u) ==
           VB_ERR_INVALID_ARG);
+    /* write_region erases before programming: only 4 KiB aligned ranges are
+     * accepted so a partial-sector call can never wipe data before addr */
+    CHECK(vb_xr872_flash_write_region(VB_XR872_FLASH_SCRATCH_ADDR,
+                                      VB_XR872_FLASH_SCRATCH_SIZE,
+                                      VB_XR872_FLASH_SCRATCH_ADDR + 16u, buf,
+                                      64u) == VB_ERR_INVALID_ARG);
+    CHECK(vb_xr872_flash_write_region(VB_XR872_FLASH_SCRATCH_ADDR,
+                                      VB_XR872_FLASH_SCRATCH_SIZE,
+                                      VB_XR872_FLASH_SCRATCH_ADDR + 4096u, buf,
+                                      100u) == VB_ERR_INVALID_ARG);
+    memset(g_big, 0x5A, sizeof(g_big));
+    CHECK(vb_xr872_flash_write_region(VB_XR872_FLASH_SCRATCH_ADDR,
+                                      VB_XR872_FLASH_SCRATCH_SIZE,
+                                      VB_XR872_FLASH_SCRATCH_ADDR + 8192u, g_big,
+                                      4096u) == VB_OK);
+    CHECK(vb_xr872_flash_scratch_read(8192u, g_big, 64u) == VB_OK);
+    CHECK(g_big[0] == 0x5Au && g_big[63] == 0x5Au);
     /* NOR program only clears bits: programming over a written byte reads
      * back as the AND of old and new bits */
     buf[0] ^= 0xFFu;
@@ -213,6 +230,7 @@ static int check_ota(void)
     /* begin: erases the non-running slot (slot 1), boot cfg untouched */
     CHECK(ops->begin(&ota, img_len) == VB_OK);
     CHECK(ota.target_seq == 1u);
+    CHECK(ota.layout_ok == 1u); /* layout check reports success as 1 */
     CHECK(ops->begin(&ota, img_len) == VB_ERR_BUSY);
     CHECK(ops->write(&ota, hdr, 0u) == VB_ERR_INVALID_ARG);
     CHECK(ops->write(&ota, NULL, 4u) == VB_ERR_INVALID_ARG);
@@ -280,6 +298,15 @@ static int check_ota(void)
     {
         vb_xr872_ota_golden_info_t gi;
 
+        /* an image that would not fit a single slot is refused up front:
+         * golden_info() must never bless an uninstallable copy */
+        CHECK(vb_xr872_ota_golden_store(g_img_copy,
+                                        VB_XR872_FLASH_SLOT_BODY_SIZE + 0x8000u + 1u) ==
+              VB_XR872_OTA_ERR_SPACE);
+        CHECK(vb_xr872_ota_golden_store(g_img_copy,
+                                        VB_XR872_FLASH_GOLDEN_SIZE -
+                                            VB_XR872_OTA_GOLDEN_HDR_SIZE + 1u) ==
+              VB_ERR_INVALID_ARG);
         CHECK(vb_xr872_ota_golden_store(g_img_copy, img_len) == VB_OK);
         memset(&gi, 0, sizeof(gi));
         CHECK(vb_xr872_ota_golden_info(&gi) == VB_OK);

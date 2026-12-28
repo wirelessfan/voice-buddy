@@ -35,6 +35,7 @@
 /* ---- 共用核心：功放使能（来源 report.md §3.1：AMP_EN 改配 PA15，PA23 为 TEST_PD 禁拉高） ---- */
 #define VB_BOARD_PA_PORT            0u           /* GPIO_PORT_A */
 #define VB_BOARD_PA_PIN             15u          /* PA15 */
+#define VB_BOARD_PA_ON_LEVEL        1u           /* PAM8302A active-high: 1 = output enabled, 0 = mute */
 #define VB_BOARD_PA_ON_DELAY_MS     5u
 #define VB_BOARD_PA_OFF_DELAY_MS    100u
 #define VB_BOARD_TEST_PD_PORT       0u           /* PA23，硬件 10k 下拉；固件不得拉高/复用 */

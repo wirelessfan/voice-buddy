@@ -222,6 +222,9 @@ static int pm_enter(void *c, vb_pm_mode_t mode, uint32_t wake_mask,
     {
         enum suspend_state_t st;
         GPIO_InitParam pa_out;
+        GPIO_PinState pa_mute = (VB_BOARD_PA_ON_LEVEL != 0u) ? GPIO_PIN_LOW
+                                                             : GPIO_PIN_HIGH;
+        GPIO_PinState pa_before = HAL_GPIO_ReadPin(BOARD_PA_PORT, BOARD_PA_PIN);
 
         memset(&pa_out, 0, sizeof(pa_out));
         pa_out.mode = GPIOx_Pn_F1_OUTPUT;
@@ -246,7 +249,12 @@ static int pm_enter(void *c, vb_pm_mode_t mode, uint32_t wake_mask,
         if (mode == VB_PM_LIGHT_SLEEP)
             (void)HAL_UART_SetBypassPmMode(BOARD_MAIN_UART_ID, 0u);
         if (rc != 0) {
+            /* Platform veto (device suspend failed): drop the wake sources
+             * first, then restore the PA pinmux and its pre-sleep level so a
+             * refused sleep does not leave the speaker muted. */
             clear_sources();
+            HAL_GPIO_Init(BOARD_PA_PORT, BOARD_PA_PIN, &pa_out);
+            HAL_GPIO_WritePin(BOARD_PA_PORT, BOARD_PA_PIN, pa_before);
             ctx->in_enter = 0u;
             ctx->stats.enter_failures++;
             VB_LOG(VB_LOG_ERROR, VB_PM_TAG, "pm_enter_mode(%d) failed: %d",
@@ -254,13 +262,15 @@ static int pm_enter(void *c, vb_pm_mode_t mode, uint32_t wake_mask,
             return VB_ERR_IO;
         }
         raw = HAL_Wakeup_GetEvent();
-        /* Wake restore: the PA pinmux was deinitialised by the sound card
-         * suspend callback; re-select the output function and keep the PA
-         * muted (the application / playback stream re-enables it through the
-         * sound card open path). Restore the TALK key pin as EINT input with
-         * the board pull-up (HAL_Wakeup_ClrSrc deinitialised it). */
+        /* Drop the wake sources first (HAL_Wakeup_ClrSrc already deinit'ed
+         * the wake IO), then restore the pins: the PA pinmux was deinit'ed by
+         * the sound card suspend callback, re-select the output function and
+         * keep the PA muted (the next stream open re-enables it through the
+         * sound card path); restore the TALK key as EINT input with the board
+         * pull-up. */
+        clear_sources();
         HAL_GPIO_Init(BOARD_PA_PORT, BOARD_PA_PIN, &pa_out);
-        HAL_GPIO_WritePin(BOARD_PA_PORT, BOARD_PA_PIN, GPIO_PIN_LOW);
+        HAL_GPIO_WritePin(BOARD_PA_PORT, BOARD_PA_PIN, pa_mute);
         if ((wake_mask & VB_PM_WAKE_GPIO) != 0u && ctx->gpio_usable) {
             GPIO_InitParam in_cfg;
 
@@ -268,8 +278,8 @@ static int pm_enter(void *c, vb_pm_mode_t mode, uint32_t wake_mask,
             in_cfg.mode = GPIOx_Pn_F6_EINT;
             in_cfg.driving = GPIO_DRIVING_LEVEL_1;
             in_cfg.pull = GPIO_PULL_UP;
-            HAL_GPIO_Init(GPIO_PORT_A, (GPIO_Pin)VB_BOARD_KEY_TALK_PIN,
-                          &in_cfg);
+            HAL_GPIO_Init((GPIO_Port)VB_BOARD_KEY_TALK_PORT,
+                          (GPIO_Pin)VB_BOARD_KEY_TALK_PIN, &in_cfg);
         }
     }
 #else
@@ -287,11 +297,11 @@ static int pm_enter(void *c, vb_pm_mode_t mode, uint32_t wake_mask,
         if ((wake_mask & VB_PM_WAKE_WIFI) != 0u) ev |= PM_WAKEUP_SRC_WKSEV;
         HAL_Wakeup_SetEvent(ev);
         raw = HAL_Wakeup_GetEvent();
+        clear_sources();
         (void)rc;
     }
 #endif
     ctx->stats.last_event_raw = raw;
-    clear_sources();
     ctx->in_enter = 0u;
 
     *out_wake = vb_xr872_pm_map_event(raw, mode);

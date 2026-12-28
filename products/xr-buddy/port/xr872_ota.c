@@ -78,13 +78,15 @@ void vb_xr872_ota_stats(const vb_xr872_ota_t *ctx, vb_xr872_ota_stats_t *stats)
     *stats = ctx->stats;
 }
 
-/* Check the boot header written by mkimage -O against the frozen geometry. */
-static int ota_layout_check_internal(uint8_t *out_seq)
+/* Check the boot header written by mkimage -O against the frozen geometry.
+ * *out_ok is set to 0 first and to 1 only when every check passed. */
+static int ota_layout_check_internal(uint8_t *out_ok)
 {
     section_header_t sh;
     uint32_t ota_flash, ota_size, ota_addr, img_max_k, xz_k;
     uint32_t bl_size;
 
+    if (out_ok != NULL) *out_ok = 0u;
     if (vb_xr872_flash_read(0u, &sh, sizeof(sh)) != VB_OK) return VB_ERR_IO;
     if (image_check_header(&sh) != IMAGE_VALID) return VB_ERR_NOT_SUPPORTED;
 
@@ -115,7 +117,7 @@ static int ota_layout_check_internal(uint8_t *out_seq)
         VB_XR872_FLASH_IMAGE1_ADDR + VB_XR872_FLASH_SLOT_BODY_SIZE !=
             VB_XR872_FLASH_IMAGE1_END)
         return VB_ERR_NOT_SUPPORTED;
-    if (out_seq != NULL) *out_seq = 0u;
+    if (out_ok != NULL) *out_ok = 1u;
     return VB_OK;
 }
 
@@ -136,6 +138,7 @@ static int ota_begin(void *c, uint32_t image_size)
     if (ctx->in_progress) return VB_ERR_BUSY;
 
     ctx->stats.begins++;
+    ctx->layout_ok = 0u;
     rc = ota_layout_check_internal(&ctx->layout_ok);
     if (rc != VB_OK) {
         ctx->stats.begin_failures++;
@@ -333,6 +336,11 @@ int vb_xr872_ota_golden_store(const uint8_t *img, uint32_t len)
     if (img == NULL || len == 0u ||
         len > VB_XR872_FLASH_GOLDEN_SIZE - VB_XR872_OTA_GOLDEN_HDR_SIZE)
         return VB_ERR_INVALID_ARG;
+    /* The golden copy must stay installable by golden_restore(): a valid
+     * single-slot image (bootloader 32 KiB + body <= 988 KiB). */
+    if (len <= VB_XR872_FLASH_BOOT_SIZE ||
+        len - VB_XR872_FLASH_BOOT_SIZE > VB_XR872_FLASH_SLOT_BODY_SIZE)
+        return VB_XR872_OTA_ERR_SPACE;
     memset(&probe, 0, sizeof(probe));
     rc = ota_layout_check_internal(&probe.layout_ok);
     if (rc != VB_OK) return rc;

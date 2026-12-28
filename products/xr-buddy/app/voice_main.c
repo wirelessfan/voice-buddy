@@ -302,31 +302,7 @@ int main(void)
     }
     network.wifi_sm.on_event = voice_wifi_event;
 
-    /* network bring-up and session connect hold the NET sleep lock */
-    voice_pm_set_lock(VB_VOICE_PM_LOCK_NET, 1);
-    rc = wifi_bring_up(20000);
-    if (rc != VB_OK) {
-        voice_pm_set_lock(VB_VOICE_PM_LOCK_NET, 0);
-        printf("[voice] wifi connect failed rc=%d\n", rc);
-        goto out;
-    }
-    printf("[voice] wifi online\n");
-    fflush(stdout);
-
-    if (url_is_tls(VB_VOICE_GATEWAY_URL)) {
-        rc = vb_xr872_tls_sync_time(VB_VOICE_NTP_SERVER, 2000);
-        printf("[voice] sntp rc=%d time_plausible=%d\n",
-               rc, vb_xr872_tls_time_plausible());
-        fflush(stdout);
-        if (rc != VB_OK && !vb_xr872_tls_time_plausible()) {
-            printf("[voice] no trusted time: certificate validation cannot pass\n");
-            fflush(stdout);
-        }
-        rc = VB_OK;
-    }
-
-    p = vb_platform_ops();
-
+    /* PM state machine first: the sleep locks below need pm_sm->ops. */
 #ifdef VB_VOICE_PM_APP
     /* PM state machine: capabilities + boot wake from the platform PM port. */
     vb_xr872_pm_init(&pm_port);
@@ -353,6 +329,31 @@ int main(void)
         }
     }
 #endif
+
+    /* network bring-up and session connect hold the NET sleep lock */
+    voice_pm_set_lock(VB_VOICE_PM_LOCK_NET, 1);
+    rc = wifi_bring_up(20000);
+    if (rc != VB_OK) {
+        voice_pm_set_lock(VB_VOICE_PM_LOCK_NET, 0);
+        printf("[voice] wifi connect failed rc=%d\n", rc);
+        goto out;
+    }
+    printf("[voice] wifi online\n");
+    fflush(stdout);
+
+    if (url_is_tls(VB_VOICE_GATEWAY_URL)) {
+        rc = vb_xr872_tls_sync_time(VB_VOICE_NTP_SERVER, 2000);
+        printf("[voice] sntp rc=%d time_plausible=%d\n",
+               rc, vb_xr872_tls_time_plausible());
+        fflush(stdout);
+        if (rc != VB_OK && !vb_xr872_tls_time_plausible()) {
+            printf("[voice] no trusted time: certificate validation cannot pass\n");
+            fflush(stdout);
+        }
+        rc = VB_OK;
+    }
+
+    p = vb_platform_ops();
 
     memset(&cfg, 0, sizeof(cfg));
     cfg.audio = p->audio;
