@@ -294,6 +294,22 @@ int vb_xr872_audio_play_ref(vb_xr872_audio_t *ctx, const void *pcm, uint16_t sam
     return VB_OK;
 }
 
+void vb_xr872_audio_play_flush(vb_xr872_audio_t *ctx)
+{
+    if (ctx == NULL || !ctx->initialized) return;
+    if (ctx->running) {
+        OS_MutexLock(&ctx->lock, OS_WAIT_FOREVER);
+        ctx->play_ring_head = 0;
+        ctx->play_ring_used = 0;
+        memset(ctx->ref_half, 0, sizeof(ctx->ref_half));
+        OS_MutexUnlock(&ctx->lock);
+    } else {
+        ctx->play_ring_head = 0;
+        ctx->play_ring_used = 0;
+        memset(ctx->ref_half, 0, sizeof(ctx->ref_half));
+    }
+}
+
 int vb_xr872_audio_ref_copy(vb_xr872_audio_t *ctx, int16_t *out, uint16_t samples)
 {
     if (ctx == NULL || out == NULL || samples != ctx->cfg.frame_samples) return VB_ERR_INVALID_ARG;

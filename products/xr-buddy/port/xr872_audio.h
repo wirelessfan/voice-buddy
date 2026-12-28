@@ -90,6 +90,9 @@ void vb_xr872_audio_stop(vb_xr872_audio_t *ctx);
  * Returns VB_OK, VB_ERR_INVALID_ARG (null/short), VB_ERR_NOT_READY or
  * VB_ERR_BUSY when the playback ring is full (frame dropped). */
 int vb_xr872_audio_play_ref(vb_xr872_audio_t *ctx, const void *pcm, uint16_t samples);
+/* Drop any queued playback frames and clear the latched AEC reference (used on
+ * L1 barge-in so buffered PCM stops playing immediately). Safe when stopped. */
+void vb_xr872_audio_play_flush(vb_xr872_audio_t *ctx);
 /* Last latched reference frame (valid after a successful play_ref; the
  * copy is made before play_ref returns). Returns VB_OK or VB_ERR_STATE. */
 int vb_xr872_audio_ref_copy(vb_xr872_audio_t *ctx, int16_t *out, uint16_t samples);

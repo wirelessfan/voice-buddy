@@ -32,6 +32,8 @@ def read_request(conn):
         name, _, value = line.partition(b":")
         if name.strip().lower() == b"content-length":
             length = int(value.strip() or b"0")
+    if is_ws_upgrade(head):
+        return head, rest
     while len(rest) < length:
         chunk = conn.recv(4096)
         if not chunk:

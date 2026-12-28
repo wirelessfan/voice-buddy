@@ -157,6 +157,8 @@ static void ws_on_play_flush(void *ctx, uint16_t turn_id)
     vb_voice_app_t *a = ctx;
 
     ws_reset_playback(a);
+    if (a->cfg.play_flush != NULL)
+        a->cfg.play_flush(a->cfg.play_flush_ctx);
     if (a->cfg.on_play_flush != NULL)
         a->cfg.on_play_flush(a->cfg.cb_ctx, turn_id);
 }
@@ -237,9 +239,11 @@ static void ws_on_turn_aborted(void *ctx, uint16_t turn_id)
     vb_voice_app_t *a = ctx;
 
     a->ws_want_poll = 0u;
-    a->ws_turn_active = 0u;
-    if (a->state == VB_VOICE_APP_UPLOADING || a->state == VB_VOICE_APP_CAPTURING)
-        a->state = VB_VOICE_APP_READY;
+    if (turn_id == a->ws_turn_id) {
+        a->ws_turn_active = 0u;
+        if (a->state == VB_VOICE_APP_UPLOADING || a->state == VB_VOICE_APP_CAPTURING)
+            a->state = VB_VOICE_APP_READY;
+    }
     if (a->cfg.on_turn_aborted != NULL)
         a->cfg.on_turn_aborted(a->cfg.cb_ctx, turn_id);
 }
@@ -368,6 +372,8 @@ static void ws_submit_capture(vb_voice_app_t *a)
         a->stats.errors++;
         a->ws_turn_active = 0u;
         a->state = VB_VOICE_APP_READY;
+        if (a->ws.conn != NULL) vb_cloud_ws_close(&a->ws);
+        a->ws_hold_until = app_now_ms(a) + 500u;
         if (a->cfg.on_error != NULL)
             a->cfg.on_error(a->cfg.cb_ctx, round, rc);
         return;
@@ -555,7 +561,8 @@ int vb_voice_app_set_mode(vb_voice_app_t *app, vb_transport_mode_t mode)
         app->ws_pending_mode_valid = 0u;
         return VB_OK;
     }
-    if (app->state == VB_VOICE_APP_READY && !app->ws_turn_active && !app->capturing) {
+    if (app->state == VB_VOICE_APP_READY && !app->ws_turn_active && !app->capturing &&
+        !(app->cfg.cloud_busy != NULL && app->cfg.cloud_busy(app->cfg.cloud_busy_ctx))) {
         app->ws_pending_mode_valid = 0u;
         return voice_apply_mode(app, mode);
     }
@@ -580,14 +587,22 @@ int vb_voice_app_barge_in(vb_voice_app_t *app, const char *reason)
         (void)vb_pipe_cancel(&app->pipe);
     }
     rc = vb_cloud_ws_barge_in(&app->ws, reason);
+    /* vb_cloud_ws_barge_in() already completed L1 locally (flushed playback,
+     * bumped active_turn_id, reset ws state to IDLE) before attempting L2.
+     * Always clear local turn state; if L2 send failed, tear down the broken
+     * socket with backoff so voice_app never gets stuck in UPLOADING. */
+    app->ws_turn_active = 0u;
+    app->state = VB_VOICE_APP_READY;
+    ws_reset_playback(app);
     if (rc == VB_OK) {
         app->ws_bargeins++;
         app->stats.ws_bargeins++;
         app->ws_want_poll = 1u;
         app->ws_turn_start_ms = app_now_ms(app);
-        app->ws_turn_active = 0u;
-        app->state = VB_VOICE_APP_READY;
-        ws_reset_playback(app);
+    } else {
+        app->ws_want_poll = 0u;
+        if (app->ws.conn != NULL) vb_cloud_ws_close(&app->ws);
+        app->ws_hold_until = app_now_ms(app) + 500u;
     }
     return rc;
 }

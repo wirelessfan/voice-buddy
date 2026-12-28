@@ -270,6 +270,11 @@ static void voice_on_turn_aborted(void *ctx, uint16_t turn_id)
     fflush(stdout);
 }
 
+static void voice_play_flush_cb(void *ctx)
+{
+    vb_xr872_audio_play_flush((vb_xr872_audio_t *)ctx);
+}
+
 static void voice_on_play_flush(void *ctx, uint16_t turn_id)
 {
     (void)ctx;
@@ -651,6 +656,8 @@ int main(void)
     cfg.on_tts_start = voice_on_tts_start;
     cfg.on_tts_end = voice_on_tts_end;
     cfg.on_turn_aborted = voice_on_turn_aborted;
+    cfg.play_flush = voice_play_flush_cb;
+    cfg.play_flush_ctx = &audio;
     cfg.on_play_flush = voice_on_play_flush;
     cfg.on_ws_error = voice_on_ws_error;
     cfg.on_mode_changed = voice_on_mode_changed;
