@@ -256,9 +256,10 @@ ifeq ($(VB_APP),voice)
 .PHONY: FORCE
 FORCE:
 vb_voice_config.stamp: FORCE
-	@printf '%s|%s|%s|%s|%s|%s|%s|%s\n' '$(VB_VOICE_URL)' '$(VB_VOICE_TOKEN)' \
+	@printf '%s|%s|%s|%s|%s|%s|%s|%s|%s|%s\n' '$(VB_VOICE_URL)' '$(VB_VOICE_TOKEN)' \
 	  '$(VB_VOICE_ROUNDS)' '$(VB_VOICE_CANCEL_EVERY)' '$(VB_VOICE_SERVER_NAME)' \
-	  '$(VB_VOICE_NTP_SERVER)' '$(VB_VOICE_CA_FILE)' '$(VB_VOICE_ROUNDS)' \n	  '$(VB_VOICE_IDLE_SLEEP_MS)' '$(VB_VOICE_TRIGGER_GAP_MS)' > $@.tmp
+	  '$(VB_VOICE_NTP_SERVER)' '$(VB_VOICE_CA_FILE)' '$(VB_VOICE_ROUNDS)' \
+	  '$(VB_VOICE_IDLE_SLEEP_MS)' '$(VB_VOICE_TRIGGER_GAP_MS)' > $@.tmp
 	@if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv -f $@.tmp $@; fi
 $(call vb_object,$(VB_ROOT)/products/xr-buddy/app/voice_main): vb_voice_config.stamp
 endif
