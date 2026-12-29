@@ -687,6 +687,8 @@ int vb_voice_app_send_mail(vb_voice_app_t *app, const char *target,
     app->ws_turn_id = tid;
     app->ws_turn_active = 1u;
     app->ws_tts_ended = 0u;
+    app->ws_tts_chunks = 0u;
+    app->ws_tts_bytes = 0u;
     app->ws_turn_start_ms = app_now_ms(app);
     app->state = VB_VOICE_APP_UPLOADING;
     if (out_turn_id != NULL) *out_turn_id = tid;

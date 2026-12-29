@@ -14,6 +14,7 @@
  * Console commands (WS build, UART0 line input):
  *   vb mode http | ws | status
  *   vb bargein
+ *   vb mail send [target] | vb mail play
  *
  * Triggering: QEMU (no VB_BOARD_* profile) auto-triggers every round so the
  * regression can run the 100-round loop; hardware profiles trigger on a
@@ -340,9 +341,34 @@ static void voice_print_status(void)
 
 static void voice_handle_cmd(const char *line)
 {
-    vb_ws_cmd_kind_t cmd = vb_cloud_ws_parse_cmd(line);
+    vb_ws_cmd_kind_t cmd;
+    uint16_t tid = 0u;
     int rc;
 
+    if (line == NULL) return;
+    while (*line == ' ' || *line == '\t') line++;
+    if (strcmp(line, "vb mail play") == 0) {
+        rc = vb_voice_app_play_mail(&app, &tid);
+        printf("[voice] mail play turn=%u rc=%d\n", (unsigned)tid, rc);
+        fflush(stdout);
+        return;
+    }
+    if (strcmp(line, "vb mail send") == 0 ||
+        strncmp(line, "vb mail send ", 13) == 0) {
+        const char *target = NULL;
+        if (line[12] == ' ') {
+            const char *p = line + 13;
+            while (*p == ' ' || *p == '\t') p++;
+            if (*p != '\0') target = p;
+        }
+        rc = vb_voice_app_send_mail(&app, target, &tid);
+        printf("[voice] mail send target=%s turn=%u rc=%d\n",
+               target != NULL ? target : "", (unsigned)tid, rc);
+        fflush(stdout);
+        return;
+    }
+
+    cmd = vb_cloud_ws_parse_cmd(line);
     switch (cmd) {
     case VB_WS_CMD_MODE_HTTP:
         rc = vb_voice_app_set_mode(&app, VB_TRANSPORT_HTTP);

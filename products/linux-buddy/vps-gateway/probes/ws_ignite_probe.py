@@ -309,6 +309,7 @@ def run_probe(args):
         send_utterance(ws, 1, adpcm, sample_count)
         seen = []
         chunk_sizes = []
+        chunk_flags = []
         first_audio_ms = None
         asr_text = ""
         llm_text = ""
@@ -320,12 +321,13 @@ def run_probe(args):
                 if len(raw) < WS_AUDIO_HDR_LEN:
                     bad_hdr += 1
                     continue
-                atype, _flags, tid, _seq, plen = struct.unpack(WS_AUDIO_HDR_FMT, raw[:WS_AUDIO_HDR_LEN])
+                atype, flags, tid, _seq, plen = struct.unpack(WS_AUDIO_HDR_FMT, raw[:WS_AUDIO_HDR_LEN])
                 if atype != WS_AUDIO_TYPE_DOWNLINK or tid != 1 or plen != len(raw) - WS_AUDIO_HDR_LEN:
                     bad_hdr += 1
                 if first_audio_ms is None:
                     first_audio_ms = int((time.monotonic() - t1) * 1000)
                 chunk_sizes.append(len(raw) - WS_AUDIO_HDR_LEN)
+                chunk_flags.append(flags)
             elif op == 0x1:
                 ev = json.loads(raw.decode("utf-8"))
                 etype = ev.get("type", "")
@@ -339,11 +341,17 @@ def run_probe(args):
                     break
                 elif etype == "tts_end":
                     break
-        ws_ok = ("tts_start" in seen and "tts_end" in seen and len(chunk_sizes) >= 1 and bad_hdr == 0)
+        flags_ok = (len(chunk_flags) >= 1
+                    and bool(chunk_flags[0] & WS_AUDIO_FLAG_FIRST)
+                    and bool(chunk_flags[-1] & WS_AUDIO_FLAG_LAST))
+        non_last_ok = (len(chunk_sizes) <= 1 or all(s == 1600 for s in chunk_sizes[:-1]))
+        ws_ok = ("tts_start" in seen and "tts_end" in seen and len(chunk_sizes) >= 1
+                 and bad_hdr == 0 and flags_ok and non_last_ok)
         report(ws_ok, "ws-turn1-tts",
-               "events=%s chunks=%d sizes=%s ttfa=%sms bad_hdr=%d asr=%r llm=%r%s" % (
+               "events=%s chunks=%d sizes=%s ttfa=%sms bad_hdr=%d flags_ok=%s non_last_1600=%s asr=%r llm=%r%s" % (
                    seen, len(chunk_sizes), chunk_sizes[:6], first_audio_ms, bad_hdr,
-                   asr_text[:32], llm_text[:40], (" err=" + err_detail if err_detail else "")))
+                   flags_ok, non_last_ok, asr_text[:32], llm_text[:40],
+                   (" err=" + err_detail if err_detail else "")))
 
         # 4. WS barge_in cancellation test
         send_utterance(ws, 2, adpcm, sample_count)
@@ -386,9 +394,12 @@ def run_probe(args):
     finally:
         ws.close()
 
-    if args.cleanup_memory and admin_token:
-        cd, _ = http_json(args.base, "DELETE", "/v1/memory/" + device_id, headers=adm_headers)
-        report(cd == 200, "cleanup-memory", "DELETE /v1/memory/%s -> HTTP %s" % (device_id, cd))
+    if args.cleanup_memory:
+        if admin_token:
+            cd, _ = http_json(args.base, "DELETE", "/v1/memory/" + device_id, headers=adm_headers)
+            report(cd == 200, "cleanup-memory", "DELETE /v1/memory/%s -> HTTP %s" % (device_id, cd))
+        else:
+            print("SKIP cleanup-memory: no VB_ADMIN_TOKEN in env", flush=True)
 
     print("ws_ignite_probe: %s" % ("ALL PASSED" if not failures else "FAILED: " + ", ".join(failures)))
     return 1 if failures else 0
